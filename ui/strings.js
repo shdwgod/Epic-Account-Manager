@@ -8,7 +8,7 @@ const i18n = createI18n({
   messages: LOCALES,
 });
 
-const { useTranslations, getAvailableLocales, getDefaultLocale } = i18n;
+const { useTranslations, getAvailableLocales, getDefaultLocale, has: hasMessage } = i18n;
 
 let locale = getDefaultLocale();
 let translate = useTranslations(locale);
@@ -17,6 +17,9 @@ const I18N = {
   get locale() { return locale; },
   get locales() { return getAvailableLocales(); },
   getDefaultLocale,
+  /* True when the key exists in the active locale (used to pick between a
+     translated error code and the backend's English fallback message). */
+  has(key) { return hasMessage(locale, key) || hasMessage(getDefaultLocale(), key); },
   languageName(code) {
     const catalog = LOCALES[code] || {};
     return catalog.lang?.[code] || code;

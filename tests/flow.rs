@@ -120,7 +120,18 @@ fn ok(v: Value) -> Value {
 
 fn err(v: Value) -> String {
     assert_eq!(v["ok"], json!(false), "expected error, got {v}");
-    v["error"].as_str().unwrap().to_string()
+    v["error"]["message"].as_str().unwrap().to_string()
+}
+
+/// The code is the stable identifier the UI translates (`errors.*` in
+/// `ui/locales/`); the message stays as the English fallback.
+fn err_kind(v: Value) -> (String, String) {
+    assert_eq!(v["ok"], json!(false), "expected error, got {v}");
+    let error = &v["error"];
+    (
+        error["code"].as_str().unwrap().to_string(),
+        error["message"].as_str().unwrap().to_string(),
+    )
 }
 
 /// Save the account the launcher is signed in to (the profile is named automatically).
@@ -148,7 +159,8 @@ fn names(state: &Value) -> Vec<&str> {
 #[test]
 fn save_without_launcher_token_fails_cleanly() {
     let (_d, _fake, app) = setup();
-    let msg = err(save(&app));
+    let (code, msg) = err_kind(save(&app));
+    assert_eq!(code, "no_epic_token");
     assert!(msg.starts_with("No Epic Games token found."), "{msg}");
 }
 
@@ -156,7 +168,9 @@ fn save_without_launcher_token_fails_cleanly() {
 fn refreshing_an_unknown_profile_is_rejected_before_closing_the_launcher() {
     let (_d, fake, app) = setup();
     fake.sign_in("a@x", Some("A"), "aa", "A");
-    assert_eq!(err(save_as(&app, "Ghost")), "Profile does not exist.");
+    let (code, msg) = err_kind(save_as(&app, "Ghost"));
+    assert_eq!(code, "profile_not_found");
+    assert_eq!(msg, "Profile does not exist.");
     assert_eq!(*fake.kills.lock().unwrap(), 0);
 }
 
@@ -178,7 +192,8 @@ fn saving_without_an_email_fails_without_creating_an_unidentifiable_profile() {
     let (_d, fake, app) = setup();
     fake.sign_in("carol@x", None, "c3c3", "C");
     *fake.running.lock().unwrap() = true;
-    let message = err(save(&app));
+    let (code, message) = err_kind(save(&app));
+    assert_eq!(code, "account_unidentified");
     assert!(message.contains("Could not identify the Epic account"), "{message}");
     assert_eq!(*fake.starts.lock().unwrap(), 1);
     assert!(names(&ok(app.call("state", &json!({})))).is_empty());
@@ -352,7 +367,8 @@ fn profiles_saved_with_a_password_must_be_saved_again() {
     let st = ok(app.call("state", &json!({})));
     assert_eq!(profile(&st, "Old")["legacy"], json!(true));
 
-    let msg = err(switch(&app, "Old"));
+    let (code, msg) = err_kind(switch(&app, "Old"));
+    assert_eq!(code, "profile_legacy_password");
     assert!(msg.contains("saved with a password") && msg.contains("save it again"), "{msg}");
     assert_eq!(*fake.kills.lock().unwrap(), 0, "the launcher must not be closed");
     assert_eq!(fake.read_token().unwrap().username, "credentials");
@@ -422,9 +438,15 @@ fn rename_remove_and_active_profile_tracking() {
     fake.sign_in("bob@x", Some("Bob"), "b2b2", "B");
     ok(save(&app));
 
-    assert_eq!(err(app.call("rename", &json!({ "oldName": "Alice", "newName": "Bob" }))), "A profile with this name already exists.");
-    assert_eq!(err(app.call("rename", &json!({ "oldName": "Alice", "newName": " " }))), "Enter a name.");
-    assert_eq!(err(app.call("rename", &json!({ "oldName": "Zed", "newName": "Q" }))), "Profile does not exist.");
+    let (code, msg) = err_kind(app.call("rename", &json!({ "oldName": "Alice", "newName": "Bob" })));
+    assert_eq!(code, "name_taken");
+    assert_eq!(msg, "A profile with this name already exists.");
+    let (code, msg) = err_kind(app.call("rename", &json!({ "oldName": "Alice", "newName": " " })));
+    assert_eq!(code, "name_required");
+    assert_eq!(msg, "Enter a name.");
+    let (code, msg) = err_kind(app.call("rename", &json!({ "oldName": "Zed", "newName": "Q" })));
+    assert_eq!(code, "profile_not_found");
+    assert_eq!(msg, "Profile does not exist.");
 
     let st = ok(app.call("rename", &json!({ "oldName": "Bob", "newName": "robert" })));
     assert_eq!(names(&st), vec!["Alice", "robert"], "case-insensitive sort");
@@ -446,11 +468,16 @@ fn avatar_validation() {
     let st = ok(app.call("setAvatar", &json!({ "name": "Alice", "avatar": good })));
     assert_eq!(profile(&st, "Alice")["avatar"], json!(good));
     for bad in ["data:image/jpeg;base64,AAAA", "data:image/png;base64,", "data:image/png;base64,<script>", "http://evil/x.png"] {
-        assert_eq!(err(app.call("setAvatar", &json!({ "name": "Alice", "avatar": bad }))), "Invalid image.", "{bad}");
+        let (code, msg) = err_kind(app.call("setAvatar", &json!({ "name": "Alice", "avatar": bad })));
+        assert_eq!(code, "image_invalid", "{bad}");
+        assert_eq!(msg, "Invalid image.", "{bad}");
     }
     let huge = format!("data:image/png;base64,{}", "A".repeat(500_000));
-    assert_eq!(err(app.call("setAvatar", &json!({ "name": "Alice", "avatar": huge }))), "Invalid image.");
-    assert_eq!(err(app.call("setAvatar", &json!({ "name": "Nobody", "avatar": good }))), "Profile does not exist.");
+    let (code, msg) = err_kind(app.call("setAvatar", &json!({ "name": "Alice", "avatar": huge })));
+    assert_eq!(code, "image_invalid");
+    assert_eq!(msg, "Invalid image.");
+    let (code, _) = err_kind(app.call("setAvatar", &json!({ "name": "Nobody", "avatar": good })));
+    assert_eq!(code, "profile_not_found");
     // re-saving keeps the picture
     ok(save(&app));
     let st = ok(app.call("state", &json!({})));
@@ -466,7 +493,9 @@ fn launcher_missing_is_reported() {
     let app = App::new(fake.clone());
     fake.sign_in("alice@x", Some("Alice"), "a1a1", "A");
     ok(save(&app));
-    assert_eq!(err(app.call("launch", &json!({}))), "Epic Games Launcher not found. Set its path in Settings.");
+    let (code, msg) = err_kind(app.call("launch", &json!({})));
+    assert_eq!(code, "launcher_not_found");
+    assert_eq!(msg, "Epic Games Launcher not found. Set its path in Settings.");
     let st = ok(app.call("state", &json!({})));
     assert_eq!(st["settings"]["resolvedEpicPath"], json!(""));
 }
@@ -493,8 +522,12 @@ fn browse_and_image_dialog_results() {
 #[test]
 fn unknown_command_is_an_error_not_a_panic() {
     let (_d, _fake, app) = setup();
-    assert!(err(app.call("format-c-drive", &json!({}))).starts_with("Unexpected error:"));
-    assert!(err(app.call("setLock", &json!({ "name": "A", "newPassword": "secret1" }))).starts_with("Unexpected error:"), "passwords are gone");
+    let (code, msg) = err_kind(app.call("format-c-drive", &json!({})));
+    assert_eq!(code, "unexpected");
+    assert!(msg.starts_with("Unexpected error:"));
+    let (code, msg) = err_kind(app.call("setLock", &json!({ "name": "A", "newPassword": "secret1" })));
+    assert_eq!(code, "unexpected", "passwords are gone");
+    assert!(msg.starts_with("Unexpected error:"));
 }
 
 #[test]
@@ -556,8 +589,13 @@ fn switch_still_succeeds_when_the_launcher_cannot_be_started() {
     let st = ok(switch(&app, "Alice"));
     assert_eq!(fake.session(), "SESSION-ALICE", "the session was switched");
     assert_eq!(fake.read_token().unwrap().username, "credentials");
-    assert_eq!(st["warnings"], json!(["Epic Games Launcher not found. Set its path in Settings."]));
-    assert!(st["warning"].as_str().unwrap().contains("not found"));
+    assert_eq!(st["warnings"][0]["code"], json!("launch_failed"));
+    assert_eq!(st["warnings"][0]["error"]["code"], json!("launcher_not_found"));
+    assert_eq!(
+        st["warnings"][0]["error"]["message"],
+        json!("Epic Games Launcher not found. Set its path in Settings."),
+        "the English fallback travels with the code"
+    );
     assert!(profile(&st, "Alice")["lastUsed"].is_string(), "the switch is recorded");
     let status = ok(app.call("status", &json!({})));
     assert_eq!(status["activeProfile"], json!("Alice"));
