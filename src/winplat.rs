@@ -66,12 +66,16 @@ impl Platform for WinPlatform {
     }
 
     fn kill_epic(&self) {
-        run("taskkill", &["/F", "/IM", "EpicGamesLauncher.exe"]);
-        run("taskkill", &["/F", "/IM", "EpicWebHelper.exe"]);
-        let deadline = Instant::now() + Duration::from_secs(8);
+        // `/T` is essential: the Launcher's WebView2 children (`msedgewebview2.exe`)
+        // keep `EBWebView` locked after the main process dies, so without it the
+        // session reset fails with "file in use?" and the old account sticks.
+        run("taskkill", &["/F", "/T", "/IM", "EpicGamesLauncher.exe"]);
+        run("taskkill", &["/F", "/T", "/IM", "EpicWebHelper.exe"]);
+        let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline {
             if !self.epic_running() {
-                std::thread::sleep(Duration::from_millis(400));
+                // Give Windows a moment to release the handles held by the tree.
+                std::thread::sleep(Duration::from_millis(600));
                 return;
             }
             std::thread::sleep(Duration::from_millis(200));
@@ -86,7 +90,13 @@ impl Platform for WinPlatform {
             .stderr(Stdio::null())
             .spawn()
             .map(|_| ())
-            .map_err(|e| Error::app(format!("Could not start the Epic Games Launcher: {e}")))
+            .map_err(|e| {
+                Error::app_detail(
+                    "launcher_start_failed",
+                    format!("Could not start the Epic Games Launcher: {e}"),
+                    e.to_string(),
+                )
+            })
     }
 
     fn find_epic_exe(&self) -> Option<PathBuf> {
@@ -121,6 +131,6 @@ impl Platform for WinPlatform {
             .arg(dir)
             .spawn()
             .map(|_| ())
-            .map_err(|e| Error::Unexpected(format!("could not open the folder: {e}")))
+            .map_err(|e| Error::unexpected(format!("could not open the folder: {e}")))
     }
 }

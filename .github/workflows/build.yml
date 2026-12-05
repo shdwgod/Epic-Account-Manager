@@ -30,6 +30,9 @@ jobs:
           node-version: 22
       - name: Syntax check
         run: |
+          node --check ui/i18n.js
+          node --check ui/locales/en.js
+          node --check ui/locales/es.js
           node --check ui/strings.js
           node --check ui/renderer.js
           node --check ui-dev/mock-api.js

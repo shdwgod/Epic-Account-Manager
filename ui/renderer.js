@@ -50,12 +50,15 @@ function icon(name) {
 
 /* UI-only preferences live in localStorage (the profile data stays in the Rust core). */
 const prefs = (() => {
-  const defaults = { sort: 'used' };
+  const defaults = { sort: 'used', locale: '' };
   let data = { ...defaults };
   try { data = { ...defaults, ...JSON.parse(localStorage.getItem('eam.prefs') || '{}') }; } catch { /* ignore */ }
+  const system = (navigator.language || '').toLowerCase().startsWith('es') ? 'es' : 'en';
+  const locale = I18N.locales.includes(data.locale) ? data.locale : (I18N.locales.includes(system) ? system : I18N.getDefaultLocale());
   return {
     sort: ['used', 'name', 'saved'].includes(data.sort) ? data.sort : defaults.sort,
-    save() { try { localStorage.setItem('eam.prefs', JSON.stringify({ sort: this.sort })); } catch { /* ignore */ } },
+    locale,
+    save() { try { localStorage.setItem('eam.prefs', JSON.stringify({ sort: this.sort, locale: this.locale })); } catch { /* ignore */ } },
   };
 })();
 
@@ -103,11 +106,11 @@ function ago(s) {
   const diff = (ms - Date.now()) / 1000;
   const abs = Math.abs(diff);
   if (abs < 60) return t('rel.now');
-  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+  const rtf = new Intl.RelativeTimeFormat(I18N.locale, { numeric: 'auto' });
   if (abs < 3600) return rtf.format(Math.round(diff / 60), 'minute');
   if (abs < 86400) return rtf.format(Math.round(diff / 3600), 'hour');
   if (abs < 86400 * 30) return rtf.format(Math.round(diff / 86400), 'day');
-  return new Date(ms).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(ms).toLocaleDateString(I18N.locale, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 function avatarEl(p, cls = '') {
@@ -136,8 +139,24 @@ async function rpc(promise) {
 }
 async function call(promise) {
   const r = await rpc(promise);
-  if (!r.ok) { toast(r.error, 'err'); return null; }
+  if (!r.ok) { toast(errorText(r.error), 'err'); return null; }
   return r.data;
+}
+
+/* The backend sends `{ code, message, detail }`. Translate the code; fall back
+   to the English message (or the raw string of an older reply) if unknown. */
+function errorText(err) {
+  if (!err || typeof err === 'string') return String(err || '');
+  const key = `errors.${err.code}`;
+  return I18N.has(key) ? t(key, err) : (err.message || key);
+}
+
+/* Switch warnings: same idea, each one carries its own code. */
+function warningText(w) {
+  if (!w || typeof w === 'string') return String(w || '');
+  const key = `warn.${w.code}`;
+  if (!I18N.has(key)) return w.items || errorText(w.error);
+  return t(key, { ...w, message: w.error ? errorText(w.error) : '' });
 }
 function applyState(data) {
   state = { profiles: data.profiles, settings: data.settings, version: data.version || state.version };
@@ -321,7 +340,7 @@ function renderSession() {
 function visibleProfiles() {
   const q = fold(query.trim());
   const by = {
-    name: (a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
+    name: (a, b) => a.name.localeCompare(b.name, I18N.locale, { sensitivity: 'base' }),
     used: (a, b) => stamp(b.lastUsed) - stamp(a.lastUsed) || by.name(a, b),
     saved: (a, b) => stamp(b.saved) - stamp(a.saved) || by.name(a, b),
   };
@@ -455,7 +474,7 @@ async function doSave(existing = null) {
   setBusy(true, t('save.busy'));
   const res = await rpc(window.api.save(target?.name));
   setBusy(false);
-  if (!res.ok) { toast(res.error, 'err'); return; }
+  if (!res.ok) { toast(errorText(res.error), 'err'); return; }
   applyState(res.data);
   toast(t(target ? 'save.updated' : 'save.done', { name: res.data.saved }));
   refreshStatus();
@@ -465,7 +484,7 @@ function afterSwitch(p, data) {
   applyState(data);
   toast(t('switch.done', { name: p.name }));
   const notes = data.warnings || (data.warning ? [data.warning] : []);
-  notes.forEach((n) => toast(n, 'err'));
+  notes.forEach((n) => toast(warningText(n), 'err'));
   refreshStatus();
 }
 
@@ -474,7 +493,7 @@ async function doSwitch(p) {
   setBusy(true, t('switch.busy', { name: p.name }), t('switch.busySub'), p);
   const res = await rpc(window.api.switchTo(p.name));
   setBusy(false);
-  if (!res.ok) { toast(res.error, 'err'); return; }
+  if (!res.ok) { toast(errorText(res.error), 'err'); return; }
   afterSwitch(p, res.data);
 }
 
@@ -491,8 +510,8 @@ async function doPin(p) {
 }
 
 async function pickCropped() {
-  const res = await window.api.pickImage();
-  if (!res.ok) { toast(res.error, 'err'); return null; }
+  const res = await window.api.pickImage({ title: t('dialog.pickImage'), filter: t('dialog.imageFilter') });
+  if (!res.ok) { toast(errorText(res.error), 'err'); return null; }
   if (!res.data) return null;
   try { return await cropToAvatar(res.data); } catch { toast(t('edit.imageError'), 'err'); return null; }
 }
@@ -556,7 +575,7 @@ async function doEdit(p) {
       if (hue !== (p.hue ?? null)) steps.push(() => window.api.setMeta(cur, { hue }));
       for (const step of steps) {
         const res = await rpc(step());
-        if (!res.ok) { ctl.error(res.error); return false; }
+        if (!res.ok) { ctl.error(errorText(res.error)); return false; }
         applyState(res.data);
       }
       if (steps.length) toast(t('edit.done'));
@@ -571,7 +590,7 @@ async function doDelete(p) {
     title: t('delete.title'), hint: t('delete.text', { name: p.name }), confirm: t('common.delete'), danger: true,
     onSubmit: async (ctl) => {
       const res = await rpc(window.api.remove(p.name));
-      if (!res.ok) { ctl.error(res.error); return false; }
+      if (!res.ok) { ctl.error(errorText(res.error)); return false; }
       applyState(res.data);
       refreshStatus();
       toast(t('delete.done', { name: p.name }));
@@ -603,6 +622,17 @@ function openSettings() {
   $('#viewSettings .back').focus();
 }
 
+/* Switching language re-renders everything; the choice lives in localStorage for now. */
+function setLocale(code) {
+  prefs.locale = I18N.setLocale(code);
+  prefs.save();
+  renderAll();
+  if (view === 'settings') {
+    renderSettings();
+    $('#viewSettings select[data-language]')?.focus();
+  }
+}
+
 function renderSettings() {
   const root = $('#viewSettings');
 
@@ -611,8 +641,8 @@ function renderSettings() {
   const pathBox = h('div', { class: 'pathbox' });
   const help = h('p', {});
   const choose = h('button', { type: 'button', class: 'btn small', onclick: async () => {
-    const res = await window.api.browse();
-    if (res.ok && res.data) { applyState(res.data); paintPath(); } else if (!res.ok) toast(res.error, 'err');
+    const res = await window.api.browse({ title: t('dialog.pickLauncher'), filter: 'EpicGamesLauncher.exe' });
+    if (res.ok && res.data) { applyState(res.data); paintPath(); } else if (!res.ok) toast(errorText(res.error), 'err');
   } }, icon('folder'), t('settings.choose'));
   const auto = h('button', { type: 'button', class: 'btn small ghost', onclick: async () => {
     const data = await call(window.api.settings({ epicPath: '' }));
@@ -645,6 +675,13 @@ function renderSettings() {
   sortSelect.addEventListener('change', () => { prefs.sort = sortSelect.value; prefs.save(); renderGrid(); });
   const chevron = h('span'); chevron.innerHTML = ICONS.chevron;
 
+  // -- Language of the interface
+  const langSelect = h('select', { 'data-language': '', 'aria-label': t('settings.language') },
+    ...I18N.locales.map((code) => h('option', { value: code }, I18N.languageName(code))));
+  langSelect.value = I18N.locale;
+  langSelect.addEventListener('change', () => setLocale(langSelect.value));
+  const chevronLang = h('span'); chevronLang.innerHTML = ICONS.chevron;
+
   const section = (title, ...rows) => h('section', {}, h('h2', { class: 'group-title' }, title), h('div', { class: 'group' }, ...rows));
 
   root.replaceChildren(h('div', { class: 'page-inner' },
@@ -656,7 +693,10 @@ function renderSettings() {
         h('span', { class: 'switch' }, launchInput, h('span', { class: 'slider' }))),
       h('div', { class: 'setting' },
         h('div', { class: 'setting-text' }, h('b', {}, t('settings.order')), h('p', {}, t('settings.orderText'))),
-        h('span', { class: 'select' }, sortSelect, chevron))),
+        h('span', { class: 'select' }, sortSelect, chevron)),
+      h('div', { class: 'setting' },
+        h('div', { class: 'setting-text' }, h('b', {}, t('settings.language')), h('p', {}, t('settings.languageText'))),
+        h('span', { class: 'select' }, langSelect, chevronLang))),
     section(t('settings.launcherSection'),
       h('div', { class: 'setting stack' }, status, help, pathBox, h('div', { class: 'row-actions' }, choose, auto))),
     section(t('settings.dataSection'),
@@ -703,6 +743,7 @@ window.addEventListener('unhandledrejection', (e) => { e.preventDefault(); toast
 document.addEventListener('contextmenu', (e) => { if (!e.target.closest('.tile')) e.preventDefault(); });
 
 async function init() {
+  I18N.setLocale(prefs.locale);
   renderStatic();
   if (!window.api) { $('#main').replaceChildren(h('p', { class: 'hint' }, t('app.apiMissing'))); return; }
   $('#btnSettings').addEventListener('click', openSettings);
