@@ -147,6 +147,25 @@ pub fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Move a session folder into the backup. Windows can keep handles open for a
+/// moment after the Launcher process tree is killed, so retry before giving up.
+fn move_session_dir(src: &Path, target: &Path) -> std::io::Result<()> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        match fs::rename(src, target) {
+            Ok(()) => return Ok(()),
+            Err(_) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+            Err(_) => {
+                // Different volume or a stubborn lock: fall back to copy + delete.
+                copy_dir(src, target)?;
+                return fs::remove_dir_all(src);
+            }
+        }
+    }
+}
+
 /// Move the launcher's current session folders into `<data_dir>/backup/<utc-stamp>`
 /// (never deleting them outright) and keep only the last few backups.
 /// Returns the items that could not be moved (usually: files still in use).
@@ -163,12 +182,7 @@ pub fn clear_session(epic_data: &Path, data_dir: &Path) -> Vec<String> {
         }
         let moved = (|| -> std::io::Result<()> {
             fs::create_dir_all(&dest)?;
-            let target = dest.join(item);
-            if fs::rename(&src, &target).is_err() {
-                copy_dir(&src, &target)?;
-                fs::remove_dir_all(&src)?;
-            }
-            Ok(())
+            move_session_dir(&src, &dest.join(item))
         })();
         if moved.is_err() {
             failed.push((*item).to_string());

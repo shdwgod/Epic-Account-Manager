@@ -66,12 +66,16 @@ impl Platform for WinPlatform {
     }
 
     fn kill_epic(&self) {
-        run("taskkill", &["/F", "/IM", "EpicGamesLauncher.exe"]);
-        run("taskkill", &["/F", "/IM", "EpicWebHelper.exe"]);
-        let deadline = Instant::now() + Duration::from_secs(8);
+        // `/T` is essential: the Launcher's WebView2 children (`msedgewebview2.exe`)
+        // keep `EBWebView` locked after the main process dies, so without it the
+        // session reset fails with "file in use?" and the old account sticks.
+        run("taskkill", &["/F", "/T", "/IM", "EpicGamesLauncher.exe"]);
+        run("taskkill", &["/F", "/T", "/IM", "EpicWebHelper.exe"]);
+        let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline {
             if !self.epic_running() {
-                std::thread::sleep(Duration::from_millis(400));
+                // Give Windows a moment to release the handles held by the tree.
+                std::thread::sleep(Duration::from_millis(600));
                 return;
             }
             std::thread::sleep(Duration::from_millis(200));
