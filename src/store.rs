@@ -44,7 +44,7 @@ impl Store {
             serde_json::json!({ "accounts": value, "settings": {} })
         };
         serde_json::from_value(value)
-            .map_err(|e| Error::Unexpected(format!("accounts.json has an unexpected shape: {e}")))
+            .map_err(|e| Error::unexpected(format!("accounts.json has an unexpected shape: {e}")))
     }
 
     /// Atomic save (temp file + rename), 4-space indent like the old app.

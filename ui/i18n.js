@@ -67,6 +67,7 @@
         useTranslations: translator(config, strict),
         getAvailableLocales: () => Object.keys(config.messages),
         getDefaultLocale: () => config.defaultLocale,
+        has: (locale, path) => typeof readPath(config.messages[locale], path) === 'string',
       };
     };
   }
