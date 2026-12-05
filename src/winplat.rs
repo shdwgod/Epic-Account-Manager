@@ -86,7 +86,13 @@ impl Platform for WinPlatform {
             .stderr(Stdio::null())
             .spawn()
             .map(|_| ())
-            .map_err(|e| Error::app(format!("Could not start the Epic Games Launcher: {e}")))
+            .map_err(|e| {
+                Error::app_detail(
+                    "launcher_start_failed",
+                    format!("Could not start the Epic Games Launcher: {e}"),
+                    e.to_string(),
+                )
+            })
     }
 
     fn find_epic_exe(&self) -> Option<PathBuf> {
@@ -121,6 +127,6 @@ impl Platform for WinPlatform {
             .arg(dir)
             .spawn()
             .map(|_| ())
-            .map_err(|e| Error::Unexpected(format!("could not open the folder: {e}")))
+            .map_err(|e| Error::unexpected(format!("could not open the folder: {e}")))
     }
 }

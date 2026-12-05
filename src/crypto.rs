@@ -29,10 +29,10 @@ fn hmac(key: &[u8]) -> HmacSha256 {
 }
 
 fn derive(password: &str, salt: &[u8]) -> Result<([u8; 32], [u8; 32])> {
-    let params = scrypt::Params::new(15, 8, 1).map_err(|e| Error::Unexpected(e.to_string()))?;
+    let params = scrypt::Params::new(15, 8, 1).map_err(|e| Error::unexpected(e.to_string()))?;
     let mut out = [0u8; 64];
     scrypt::scrypt(password.as_bytes(), salt, &params, &mut out)
-        .map_err(|e| Error::Unexpected(e.to_string()))?;
+        .map_err(|e| Error::unexpected(e.to_string()))?;
     let mut enc = [0u8; 32];
     let mut mac = [0u8; 32];
     enc.copy_from_slice(&out[..32]);
@@ -63,7 +63,7 @@ fn tag(mac_key: &[u8], salt: &[u8], nonce: &[u8], ct: &[u8]) -> HmacSha256 {
 
 fn random<const N: usize>() -> Result<[u8; N]> {
     let mut buf = [0u8; N];
-    getrandom::fill(&mut buf).map_err(|e| Error::Unexpected(format!("random generator failed: {e}")))?;
+    getrandom::fill(&mut buf).map_err(|e| Error::unexpected(format!("random generator failed: {e}")))?;
     Ok(buf)
 }
 
@@ -89,7 +89,7 @@ fn seal_with(plain: &str, password: &str, salt: &[u8], nonce: &[u8]) -> Result<V
 
 pub fn unseal(raw: &[u8], password: &str) -> Result<String> {
     if raw.len() < 4 + SALT_LEN + NONCE_LEN + TAG_LEN || &raw[..4] != MAGIC {
-        return Err(Error::app("Corrupted profile."));
+        return Err(Error::app("profile_corrupted", "Corrupted profile."));
     }
     let salt = &raw[4..4 + SALT_LEN];
     let nonce = &raw[4 + SALT_LEN..4 + SALT_LEN + NONCE_LEN];
@@ -100,7 +100,7 @@ pub fn unseal(raw: &[u8], password: &str) -> Result<String> {
     tag(&mac, salt, nonce, ct)
         .verify_slice(given)
         .map_err(|_| Error::wrong_password())?;
-    String::from_utf8(stream_xor(&enc, nonce, ct)).map_err(|_| Error::app("Corrupted profile."))
+    String::from_utf8(stream_xor(&enc, nonce, ct)).map_err(|_| Error::app("profile_corrupted", "Corrupted profile."))
 }
 
 pub fn encrypt_token(p: &dyn Protector, plain: &str, password: &str) -> Result<String> {
@@ -133,9 +133,9 @@ pub fn encrypt_open(p: &dyn Protector, plain: &str) -> Result<String> {
 pub fn decrypt_open(p: &dyn Protector, enc_hex: &str) -> Result<String> {
     let raw = p.unprotect(&unhex(enc_hex)?)?;
     if raw.len() < 4 || &raw[..4] != MAGIC_OPEN {
-        return Err(Error::app("Corrupted profile."));
+        return Err(Error::app("profile_corrupted", "Corrupted profile."));
     }
-    String::from_utf8(raw[4..].to_vec()).map_err(|_| Error::app("Corrupted profile."))
+    String::from_utf8(raw[4..].to_vec()).map_err(|_| Error::app("profile_corrupted", "Corrupted profile."))
 }
 
 pub fn hex(data: &[u8]) -> String {
@@ -151,14 +151,14 @@ pub fn hex(data: &[u8]) -> String {
 pub fn unhex(s: &str) -> Result<Vec<u8>> {
     let bytes = s.as_bytes();
     if bytes.len() % 2 != 0 {
-        return Err(Error::app("Corrupted profile."));
+        return Err(Error::app("profile_corrupted", "Corrupted profile."));
     }
     let nib = |c: u8| -> Result<u8> {
         match c {
             b'0'..=b'9' => Ok(c - b'0'),
             b'a'..=b'f' => Ok(c - b'a' + 10),
             b'A'..=b'F' => Ok(c - b'A' + 10),
-            _ => Err(Error::app("Corrupted profile.")),
+            _ => Err(Error::app("profile_corrupted", "Corrupted profile.")),
         }
     };
     bytes.chunks(2).map(|p| Ok(nib(p[0])? << 4 | nib(p[1])?)).collect()
@@ -183,7 +183,9 @@ mod tests {
     fn seal_roundtrip_and_wrong_password() {
         let raw = seal("{\"cred\":\"00ff\"}", "hunter22").unwrap();
         assert_eq!(unseal(&raw, "hunter22").unwrap(), "{\"cred\":\"00ff\"}");
-        assert!(matches!(unseal(&raw, "hunter23"), Err(Error::App(m)) if m == "Wrong password."));
+        let err = unseal(&raw, "hunter23").unwrap_err();
+        assert_eq!(err.code(), "wrong_password");
+        assert_eq!(err.message(), "Wrong password.");
     }
 
     #[test]

@@ -44,7 +44,7 @@ fn arg_opt<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
 fn envelope(r: Result<Value>) -> Value {
     match r {
         Ok(data) => json!({ "ok": true, "data": data }),
-        Err(e) => json!({ "ok": false, "error": e.message() }),
+        Err(e) => json!({ "ok": false, "error": e.to_value() }),
     }
 }
 
@@ -62,7 +62,7 @@ impl App {
     fn lock(&self) -> Result<BusyGuard<'_>> {
         self.busy
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .map_err(|_| Error::app("Another operation is in progress."))?;
+            .map_err(|_| Error::app("busy", "Another operation is in progress."))?;
         Ok(BusyGuard(&self.busy))
     }
 
@@ -97,7 +97,7 @@ impl App {
                 self.platform.open_folder(self.store.dir())?;
                 Ok(json!(true))
             }
-            other => Err(Error::Unexpected(format!("unknown command '{other}'"))),
+            other => Err(Error::unexpected(format!("unknown command '{other}'"))),
         }
     }
 
@@ -115,7 +115,7 @@ impl App {
     fn start_epic(&self, db: &Db) -> Result<()> {
         let exe = self
             .epic_path(db)
-            .ok_or_else(|| Error::app("Epic Games Launcher not found. Set its path in Settings."))?;
+            .ok_or_else(|| Error::app("launcher_not_found", "Epic Games Launcher not found. Set its path in Settings."))?;
         self.platform.start_epic(&exe)
     }
 
@@ -153,7 +153,7 @@ impl App {
     /// (v1-v3) are no longer opened; the user signs in and saves them again.
     fn open_profile(&self, prof: &Profile) -> Result<Opened> {
         if prof.v != 4 {
-            return Err(Error::app(LEGACY_PASSWORD_PROFILE));
+            return Err(Error::app("profile_legacy_password", LEGACY_PASSWORD_PROFILE));
         }
         let p: &dyn crypto::Protector = &*self.platform;
         Ok(serde_json::from_str(&crypto::decrypt_open(p, &prof.token_encrypted)?)?)
@@ -229,7 +229,7 @@ impl App {
         let requested = arg_opt(arg, "name").map(str::to_string);
         if let Some(name) = &requested {
             if !db.accounts.contains_key(name) {
-                return Err(Error::app("Profile does not exist."));
+                return Err(Error::app("profile_not_found", "Profile does not exist."));
             }
         }
 
@@ -241,19 +241,19 @@ impl App {
         let result = (|| {
             let cur = self.platform.read_token()
                 .filter(|token| !token.blob_hex.is_empty())
-                .ok_or_else(|| Error::app("No Epic Games token found. Sign in to the Launcher first (with \"Remember me\" enabled)."))?;
+                .ok_or_else(|| Error::app("no_epic_token", "No Epic Games token found. Sign in to the Launcher first (with \"Remember me\" enabled)."))?;
 
             let epic_dir = self.platform.epic_data_dir();
             let email = snapshot::read_email(&epic_dir)
-                .ok_or_else(|| Error::app("Could not identify the Epic account. Sign in again and wait for the Launcher to finish loading, then try again."))?;
+                .ok_or_else(|| Error::app("account_unidentified", "Could not identify the Epic account. Sign in again and wait for the Launcher to finish loading, then try again."))?;
             if let Some(name) = requested.as_ref() {
                 match db.accounts.get(name).and_then(|profile| self.profile_email(profile)) {
                     Some(saved) if saved.eq_ignore_ascii_case(&email) => {}
                     Some(_) => {
-                        return Err(Error::app("The Launcher is signed in to a different Epic account. Switch to the matching account before updating this profile."));
+                        return Err(Error::app("account_mismatch", "The Launcher is signed in to a different Epic account. Switch to the matching account before updating this profile."));
                     }
                     None => {
-                        return Err(Error::app("Could not verify which Epic account this profile belongs to. The profile was not changed."));
+                        return Err(Error::app("account_unverified", "Could not verify which Epic account this profile belongs to. The profile was not changed."));
                     }
                 }
             }
@@ -298,7 +298,7 @@ impl App {
     fn switch(&self, arg: &Value) -> Result<Value> {
         let name = arg_str(arg, "name").to_string();
         let mut db = self.store.load()?;
-        let prof = db.accounts.get(&name).cloned().ok_or_else(|| Error::app("Profile does not exist."))?;
+        let prof = db.accounts.get(&name).cloned().ok_or_else(|| Error::app("profile_not_found", "Profile does not exist."))?;
 
         let opened = self.open_profile(&prof)?;
         let files = opened.files.unwrap_or_default();
@@ -319,17 +319,16 @@ impl App {
         let launch_error = if db.settings.launch_after_switch { self.start_epic(&db).err() } else { None };
 
         let mut state = self.public_state(&db);
-        let mut notes = Vec::new();
+        let mut warnings = Vec::new();
         if !failed.is_empty() {
-            notes.push(format!("Could not reset: {} (file in use?).", failed.join(", ")));
+            warnings.push(json!({ "code": "clear_failed", "items": failed.join(", ") }));
         }
         if let Some(e) = launch_error {
-            notes.push(e.message());
+            warnings.push(json!({ "code": "launch_failed", "error": e.to_value() }));
         }
-        if !notes.is_empty() {
-            // `warning` is the joined text; `warnings` lets the UI translate each note on its own.
-            state["warning"] = Value::String(notes.join(" "));
-            state["warnings"] = json!(notes);
+        if !warnings.is_empty() {
+            // Codes, not prose: the UI renders each warning in the chosen locale.
+            state["warnings"] = Value::Array(warnings);
         }
         Ok(state)
     }
@@ -339,13 +338,13 @@ impl App {
         let new = arg_str(arg, "newName").trim().to_string();
         let mut db = self.store.load()?;
         if new.is_empty() {
-            return Err(Error::app("Enter a name."));
+            return Err(Error::app("name_required", "Enter a name."));
         }
         if !db.accounts.contains_key(old) {
-            return Err(Error::app("Profile does not exist."));
+            return Err(Error::app("profile_not_found", "Profile does not exist."));
         }
         if new != old && db.accounts.contains_key(&new) {
-            return Err(Error::app("A profile with this name already exists."));
+            return Err(Error::app("name_taken", "A profile with this name already exists."));
         }
         if new != old {
             if let Some(profile) = db.accounts.remove(old) {
@@ -385,11 +384,11 @@ impl App {
     fn set_avatar(&self, arg: &Value) -> Result<Value> {
         let name = arg_str(arg, "name");
         let mut db = self.store.load()?;
-        let entry = db.accounts.get_mut(name).ok_or_else(|| Error::app("Profile does not exist."))?;
+        let entry = db.accounts.get_mut(name).ok_or_else(|| Error::app("profile_not_found", "Profile does not exist."))?;
         match arg.get("avatar") {
             None | Some(Value::Null) => entry.avatar = None,
             Some(Value::String(s)) if valid_avatar(s) => entry.avatar = Some(s.clone()),
-            _ => return Err(Error::app("Invalid image.")),
+            _ => return Err(Error::app("image_invalid", "Invalid image.")),
         }
         self.store.save(&db)?;
         Ok(self.public_state(&db))
@@ -399,7 +398,7 @@ impl App {
     fn set_meta(&self, arg: &Value) -> Result<Value> {
         let name = arg_str(arg, "name");
         let mut db = self.store.load()?;
-        let entry = db.accounts.get_mut(name).ok_or_else(|| Error::app("Profile does not exist."))?;
+        let entry = db.accounts.get_mut(name).ok_or_else(|| Error::app("profile_not_found", "Profile does not exist."))?;
         if let Some(pinned) = arg.get("pinned").and_then(Value::as_bool) {
             entry.pinned = pinned;
         }
@@ -408,7 +407,7 @@ impl App {
             Some(Value::Null) => entry.hue = None,
             Some(v) => match v.as_u64() {
                 Some(h) if h < 360 => entry.hue = Some(h as u16),
-                _ => return Err(Error::app("Invalid color.")),
+                _ => return Err(Error::app("color_invalid", "Invalid color.")),
             },
         }
         self.store.save(&db)?;
@@ -433,7 +432,7 @@ impl App {
         envelope((|| {
             let Some(path) = picked else { return Ok(Value::Null) };
             if std::fs::metadata(&path)?.len() > MAX_IMAGE_BYTES {
-                return Err(Error::app("Image is too large (max 15 MB)."));
+                return Err(Error::app("image_too_large", "Image is too large (max 15 MB)."));
             }
             let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
             let mime = match ext.as_str() {
@@ -442,7 +441,7 @@ impl App {
                 "webp" => "image/webp",
                 "gif" => "image/gif",
                 "bmp" => "image/bmp",
-                _ => return Err(Error::app("Unsupported image type.")),
+                _ => return Err(Error::app("image_type_unsupported", "Unsupported image type.")),
             };
             Ok(Value::String(format!("data:{mime};base64,{}", STANDARD.encode(std::fs::read(&path)?))))
         })())

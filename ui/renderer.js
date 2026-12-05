@@ -139,8 +139,24 @@ async function rpc(promise) {
 }
 async function call(promise) {
   const r = await rpc(promise);
-  if (!r.ok) { toast(r.error, 'err'); return null; }
+  if (!r.ok) { toast(errorText(r.error), 'err'); return null; }
   return r.data;
+}
+
+/* The backend sends `{ code, message, detail }`. Translate the code; fall back
+   to the English message (or the raw string of an older reply) if unknown. */
+function errorText(err) {
+  if (!err || typeof err === 'string') return String(err || '');
+  const key = `errors.${err.code}`;
+  return I18N.has(key) ? t(key, err) : (err.message || key);
+}
+
+/* Switch warnings: same idea, each one carries its own code. */
+function warningText(w) {
+  if (!w || typeof w === 'string') return String(w || '');
+  const key = `warn.${w.code}`;
+  if (!I18N.has(key)) return w.items || errorText(w.error);
+  return t(key, { ...w, message: w.error ? errorText(w.error) : '' });
 }
 function applyState(data) {
   state = { profiles: data.profiles, settings: data.settings, version: data.version || state.version };
@@ -458,7 +474,7 @@ async function doSave(existing = null) {
   setBusy(true, t('save.busy'));
   const res = await rpc(window.api.save(target?.name));
   setBusy(false);
-  if (!res.ok) { toast(res.error, 'err'); return; }
+  if (!res.ok) { toast(errorText(res.error), 'err'); return; }
   applyState(res.data);
   toast(t(target ? 'save.updated' : 'save.done', { name: res.data.saved }));
   refreshStatus();
@@ -468,7 +484,7 @@ function afterSwitch(p, data) {
   applyState(data);
   toast(t('switch.done', { name: p.name }));
   const notes = data.warnings || (data.warning ? [data.warning] : []);
-  notes.forEach((n) => toast(n, 'err'));
+  notes.forEach((n) => toast(warningText(n), 'err'));
   refreshStatus();
 }
 
@@ -477,7 +493,7 @@ async function doSwitch(p) {
   setBusy(true, t('switch.busy', { name: p.name }), t('switch.busySub'), p);
   const res = await rpc(window.api.switchTo(p.name));
   setBusy(false);
-  if (!res.ok) { toast(res.error, 'err'); return; }
+  if (!res.ok) { toast(errorText(res.error), 'err'); return; }
   afterSwitch(p, res.data);
 }
 
@@ -494,8 +510,8 @@ async function doPin(p) {
 }
 
 async function pickCropped() {
-  const res = await window.api.pickImage();
-  if (!res.ok) { toast(res.error, 'err'); return null; }
+  const res = await window.api.pickImage({ title: t('dialog.pickImage'), filter: t('dialog.imageFilter') });
+  if (!res.ok) { toast(errorText(res.error), 'err'); return null; }
   if (!res.data) return null;
   try { return await cropToAvatar(res.data); } catch { toast(t('edit.imageError'), 'err'); return null; }
 }
@@ -559,7 +575,7 @@ async function doEdit(p) {
       if (hue !== (p.hue ?? null)) steps.push(() => window.api.setMeta(cur, { hue }));
       for (const step of steps) {
         const res = await rpc(step());
-        if (!res.ok) { ctl.error(res.error); return false; }
+        if (!res.ok) { ctl.error(errorText(res.error)); return false; }
         applyState(res.data);
       }
       if (steps.length) toast(t('edit.done'));
@@ -574,7 +590,7 @@ async function doDelete(p) {
     title: t('delete.title'), hint: t('delete.text', { name: p.name }), confirm: t('common.delete'), danger: true,
     onSubmit: async (ctl) => {
       const res = await rpc(window.api.remove(p.name));
-      if (!res.ok) { ctl.error(res.error); return false; }
+      if (!res.ok) { ctl.error(errorText(res.error)); return false; }
       applyState(res.data);
       refreshStatus();
       toast(t('delete.done', { name: p.name }));
@@ -625,8 +641,8 @@ function renderSettings() {
   const pathBox = h('div', { class: 'pathbox' });
   const help = h('p', {});
   const choose = h('button', { type: 'button', class: 'btn small', onclick: async () => {
-    const res = await window.api.browse();
-    if (res.ok && res.data) { applyState(res.data); paintPath(); } else if (!res.ok) toast(res.error, 'err');
+    const res = await window.api.browse({ title: t('dialog.pickLauncher'), filter: 'EpicGamesLauncher.exe' });
+    if (res.ok && res.data) { applyState(res.data); paintPath(); } else if (!res.ok) toast(errorText(res.error), 'err');
   } }, icon('folder'), t('settings.choose'));
   const auto = h('button', { type: 'button', class: 'btn small ghost', onclick: async () => {
     const data = await call(window.api.settings({ epicPath: '' }));

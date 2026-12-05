@@ -58,7 +58,7 @@ pub fn capture(epic_data: &Path, cred_hex: &str) -> Result<String> {
             let buf = fs::read(&f)?;
             total += buf.len();
             if total > SNAPSHOT_MAX {
-                return Err(Error::app("Epic session folder is too large to snapshot."));
+                return Err(Error::app("session_too_large", "Epic session folder is too large to snapshot."));
             }
             files.insert(rel_key(epic_data, &f), STANDARD.encode(buf));
         }

@@ -35,7 +35,7 @@ pub fn dpapi_protect(data: &[u8]) -> Result<Vec<u8>> {
         let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: null_mut() };
         let desc = wide("EpicToken");
         if CryptProtectData(&input, desc.as_ptr(), null(), null(), null(), 0, &mut out) == 0 {
-            return Err(Error::app("Windows DPAPI encryption failed."));
+            return Err(Error::app("dpapi_encrypt_failed", "Windows DPAPI encryption failed."));
         }
         Ok(take_blob(out))
     }
@@ -46,7 +46,7 @@ pub fn dpapi_unprotect(data: &[u8]) -> Result<Vec<u8>> {
         let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
         let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: null_mut() };
         if CryptUnprotectData(&input, null_mut(), null(), null(), null(), 0, &mut out) == 0 {
-            return Err(Error::app("Cannot decrypt this profile (saved by a different Windows user or PC?)."));
+            return Err(Error::app("dpapi_decrypt_failed", "Cannot decrypt this profile (saved by a different Windows user or PC?)."));
         }
         Ok(take_blob(out))
     }
@@ -95,7 +95,7 @@ pub fn write_credential(target: &str, username: &str, blob: &[u8]) -> Result<()>
         cred.CredentialBlob = blob.as_ptr() as *mut u8;
         cred.Persist = CRED_PERSIST_LOCAL_MACHINE;
         if CredWriteW(&cred, 0) == 0 {
-            return Err(Error::app("Could not write the credential to Windows Credential Manager."));
+            return Err(Error::app("credential_write_failed", "Could not write the credential to Windows Credential Manager."));
         }
         Ok(())
     }

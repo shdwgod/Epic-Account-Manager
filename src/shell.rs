@@ -63,9 +63,9 @@ const BRIDGE_JS: &str = r#"
     rename: (oldName, newName) => call('rename', { oldName, newName }),
     remove: (name) => call('remove', { name }),
     settings: (patch) => call('settings', patch),
-    browse: () => call('browse'),
+    browse: (opts) => call('browse', opts || {}),
     launch: () => call('launch'),
-    pickImage: () => call('pickImage'),
+    pickImage: (opts) => call('pickImage', opts || {}),
     setAvatar: (name, avatar) => call('setAvatar', { name, avatar }),
     setMeta: (name, meta) => call('setMeta', { name, ...meta }),
     openDataFolder: () => call('openDataFolder'),
@@ -120,6 +120,16 @@ fn pick(parent: isize, title: &str, filter_name: &str, exts: &[&str]) -> Option<
         .pick_file()
 }
 
+/// Text for a native dialog. The UI sends it already translated, so cap the
+/// length and drop control characters before handing it to Win32.
+fn dialog_text(arg: &Value, key: &str, fallback: &str) -> String {
+    arg.get(key)
+        .and_then(Value::as_str)
+        .map(|s| s.chars().filter(|c| !c.is_control()).take(80).collect::<String>())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| fallback.to_string())
+}
+
 fn handle_ipc(req: Request<String>, app: &Arc<App>, proxy: &EventLoopProxy<UserEvent>, hwnd: isize) {
     // Only our own embedded page may drive the backend.
     if req.uri().host() != Some(HOST) {
@@ -136,9 +146,15 @@ fn handle_ipc(req: Request<String>, app: &Arc<App>, proxy: &EventLoopProxy<UserE
     // so they never run on the UI thread.
     std::thread::spawn(move || {
         let reply = match cmd.as_str() {
-            "browse" => app.apply_browse(pick(hwnd, "Select EpicGamesLauncher.exe", "EpicGamesLauncher.exe", &["exe"])),
+            "browse" => {
+                let title = dialog_text(&arg, "title", "Select EpicGamesLauncher.exe");
+                let filter = dialog_text(&arg, "filter", "EpicGamesLauncher.exe");
+                app.apply_browse(pick(hwnd, &title, &filter, &["exe"]))
+            }
             "pickImage" => {
-                app.load_image(pick(hwnd, "Choose a picture", "Images", &["png", "jpg", "jpeg", "webp", "gif", "bmp"]))
+                let title = dialog_text(&arg, "title", "Choose a picture");
+                let filter = dialog_text(&arg, "filter", "Images");
+                app.load_image(pick(hwnd, &title, &filter, &["png", "jpg", "jpeg", "webp", "gif", "bmp"]))
             }
             _ => app.call(&cmd, &arg),
         };

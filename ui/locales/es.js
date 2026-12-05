@@ -143,5 +143,37 @@ window.LOCALES.es = {
   "lang": {
     "en": "English",
     "es": "Español"
-  }
+  },
+  "dialog": {
+    "pickLauncher": "Selecciona EpicGamesLauncher.exe",
+    "pickImage": "Elegir una imagen",
+    "imageFilter": "Imágenes"
+},
+  "warn": {
+    "clear_failed": "No se pudo restablecer: {items} (¿archivo en uso?).",
+    "launch_failed": "La cuenta cambió, pero el launcher no se inició: {message}"
+},
+  "errors": {
+    "busy": "Hay otra operación en curso.",
+    "launcher_not_found": "No se encontró Epic Games Launcher. Configura su ruta en Ajustes.",
+    "launcher_start_failed": "No se pudo iniciar Epic Games Launcher: {detail}",
+    "profile_not_found": "El perfil no existe.",
+    "profile_legacy_password": "Este perfil se guardó con contraseña en una versión anterior. Inicia sesión en esa cuenta y vuelve a guardarla.",
+    "profile_corrupted": "Perfil dañado.",
+    "no_epic_token": "No se encontró ningún token de Epic Games. Inicia sesión en el launcher primero (con «Recordarme» activado).",
+    "account_unidentified": "No se pudo identificar la cuenta de Epic. Vuelve a iniciar sesión, espera a que el launcher termine de cargar y reinténtalo.",
+    "account_mismatch": "El launcher tiene otra cuenta de Epic iniciada. Cambia a la cuenta correspondiente antes de actualizar este perfil.",
+    "account_unverified": "No se pudo verificar a qué cuenta de Epic pertenece este perfil. El perfil no se modificó.",
+    "name_required": "Escribe un nombre.",
+    "name_taken": "Ya existe un perfil con este nombre.",
+    "image_invalid": "Imagen no válida.",
+    "image_too_large": "La imagen es demasiado grande (máx. 15 MB).",
+    "image_type_unsupported": "Tipo de imagen no compatible.",
+    "color_invalid": "Color no válido.",
+    "session_too_large": "La carpeta de sesión de Epic es demasiado grande para guardarla.",
+    "dpapi_encrypt_failed": "Error al cifrar con DPAPI de Windows.",
+    "dpapi_decrypt_failed": "No se puede descifrar este perfil (¿guardado por otro usuario de Windows u otro PC?).",
+    "credential_write_failed": "No se pudo escribir la credencial en el Administrador de credenciales de Windows.",
+    "wrong_password": "Contraseña incorrecta."
+}
 };

@@ -143,5 +143,37 @@ window.LOCALES.en = {
   "lang": {
     "en": "English",
     "es": "Español"
-  }
+  },
+  "dialog": {
+    "pickLauncher": "Select EpicGamesLauncher.exe",
+    "pickImage": "Choose a picture",
+    "imageFilter": "Images"
+},
+  "warn": {
+    "clear_failed": "Could not reset: {items} (file in use?).",
+    "launch_failed": "The account switched, but the launcher did not start: {message}"
+},
+  "errors": {
+    "busy": "Another operation is in progress.",
+    "launcher_not_found": "Epic Games Launcher not found. Set its path in Settings.",
+    "launcher_start_failed": "Could not start the Epic Games Launcher: {detail}",
+    "profile_not_found": "Profile does not exist.",
+    "profile_legacy_password": "This profile was saved with a password by an older version. Sign in to that account and save it again.",
+    "profile_corrupted": "Corrupted profile.",
+    "no_epic_token": "No Epic Games token found. Sign in to the Launcher first (with \"Remember me\" enabled).",
+    "account_unidentified": "Could not identify the Epic account. Sign in again and wait for the Launcher to finish loading, then try again.",
+    "account_mismatch": "The Launcher is signed in to a different Epic account. Switch to the matching account before updating this profile.",
+    "account_unverified": "Could not verify which Epic account this profile belongs to. The profile was not changed.",
+    "name_required": "Enter a name.",
+    "name_taken": "A profile with this name already exists.",
+    "image_invalid": "Invalid image.",
+    "image_too_large": "Image is too large (max 15 MB).",
+    "image_type_unsupported": "Unsupported image type.",
+    "color_invalid": "Invalid color.",
+    "session_too_large": "Epic session folder is too large to snapshot.",
+    "dpapi_encrypt_failed": "Windows DPAPI encryption failed.",
+    "dpapi_decrypt_failed": "Cannot decrypt this profile (saved by a different Windows user or PC?).",
+    "credential_write_failed": "Could not write the credential to Windows Credential Manager.",
+    "wrong_password": "Wrong password."
+}
 };
