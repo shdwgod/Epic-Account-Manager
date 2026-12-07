@@ -47,9 +47,9 @@ fn rel_key(epic_data: &Path, file: &Path) -> String {
         .join("/")
 }
 
-/// Serialize the credential blob and the session files into the JSON payload
-/// that gets encrypted as a profile.
-pub fn capture(epic_data: &Path, cred_hex: &str) -> Result<String> {
+/// Serialize the credential blob (if the Launcher has one) and the session files into the
+/// JSON payload that gets encrypted as a profile.
+pub fn capture(epic_data: &Path, cred_hex: Option<&str>) -> Result<String> {
     let mut files = BTreeMap::new();
     let mut total = 0usize;
     for d in SNAPSHOT_DIRS {
@@ -68,7 +68,7 @@ pub fn capture(epic_data: &Path, cred_hex: &str) -> Result<String> {
             files.insert(rel_key(epic_data, &f), STANDARD.encode(buf));
         }
     }
-    Ok(serde_json::to_string(&Opened { cred: cred_hex.to_string(), files: Some(files) })?)
+    Ok(serde_json::to_string(&Opened { cred: cred_hex.map(str::to_string), files: Some(files) })?)
 }
 
 /// A snapshot key is only accepted if every path segment is a plain name,
@@ -97,6 +97,22 @@ pub fn restore(epic_data: &Path, files: &BTreeMap<String, String>) -> Result<()>
         fs::write(&target, STANDARD.decode(b64)?)?;
     }
     Ok(())
+}
+
+/// Does the Launcher's `auth.json` hold a session it sealed itself (`prod.encrypted_tokens.data`)?
+///
+/// Launcher 0.127 and later does that when the session is too long for one Windows Credential
+/// Manager entry, and then there is no credential at all. The token is DPAPI-sealed and is
+/// never decrypted here: it is only copied along with the rest of the `auth` folder.
+pub fn has_sealed_token(epic_data: &Path) -> bool {
+    AUTH_JSON.iter().any(|rel| fs::read_to_string(epic_data.join(rel)).is_ok_and(|text| sealed_token_in_json(&text)))
+}
+
+fn sealed_token_in_json(text: &str) -> bool {
+    let Ok(root) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else { return false };
+    root.get("prod")
+        .and_then(|env| env.get("encrypted_tokens")?.get("data")?.as_str())
+        .is_some_and(|data| !data.trim().is_empty())
 }
 
 /// The signed-in account's email from the Launcher's `auth.json`.
@@ -297,9 +313,9 @@ mod tests {
         write(&epic.path().join("auth/sub/b.dat"), "BBB");
         write(&epic.path().join("other/ignored.dat"), "NO");
 
-        let json = capture(epic.path(), "cafe").unwrap();
+        let json = capture(epic.path(), Some("cafe")).unwrap();
         let opened: Opened = serde_json::from_str(&json).unwrap();
-        assert_eq!(opened.cred, "cafe");
+        assert_eq!(opened.cred.as_deref(), Some("cafe"));
         let files = opened.files.unwrap();
         assert_eq!(files.keys().cloned().collect::<Vec<_>>(), vec!["auth/a.dat", "auth/sub/b.dat"]);
 
@@ -307,6 +323,50 @@ mod tests {
         restore(fresh.path(), &files).unwrap();
         assert_eq!(fs::read_to_string(fresh.path().join("auth/sub/b.dat")).unwrap(), "BBB");
         assert!(!fresh.path().join("other").exists());
+    }
+
+    #[test]
+    fn capture_without_a_credential_leaves_the_field_out() {
+        let epic = tempfile::tempdir().unwrap();
+        write(&epic.path().join("auth/a.dat"), "AAA");
+
+        let json = capture(epic.path(), None).unwrap();
+        assert!(!json.contains("\"cred\""), "{json}");
+        let opened: Opened = serde_json::from_str(&json).unwrap();
+        assert_eq!(opened.cred, None);
+        assert_eq!(opened.files.unwrap().len(), 1);
+
+        // Payloads written before this change carry the credential and still parse.
+        let old: Opened = serde_json::from_str(r#"{ "cred": "cafe", "files": {} }"#).unwrap();
+        assert_eq!(old.cred.as_deref(), Some("cafe"));
+    }
+
+    #[test]
+    fn sealed_token_is_found_in_auth_json() {
+        let sealed = r#"{ "prod": { "account_info": { "email": "x" }, "encrypted_tokens": { "scheme": "dpapi", "data": "AQAAANCM" } } }"#;
+        assert!(sealed_token_in_json(sealed));
+        assert!(sealed_token_in_json(&format!("\u{feff}{sealed}")), "BOM");
+
+        for text in [
+            "not json",
+            "[]",
+            r#"{ "prod": { "account_info": { "email": "x" } } }"#,
+            r#"{ "prod": { "encrypted_tokens": {} } }"#,
+            r#"{ "prod": { "encrypted_tokens": { "data": "  " } } }"#,
+            r#"{ "prod": { "encrypted_tokens": { "data": 5 } } }"#,
+            // Only the production environment counts, like the account lookup prefers it.
+            r#"{ "gamedev": { "encrypted_tokens": { "data": "AQAAANCM" } } }"#,
+        ] {
+            assert!(!sealed_token_in_json(text), "{text}");
+        }
+
+        let epic = tempfile::tempdir().unwrap();
+        assert!(!has_sealed_token(epic.path()), "no file");
+        write(&epic.path().join("auth/auth.json"), sealed);
+        assert!(has_sealed_token(epic.path()));
+        let next_to = tempfile::tempdir().unwrap();
+        write(&next_to.path().join("auth.json"), sealed);
+        assert!(has_sealed_token(next_to.path()), "the file next to the auth folder also counts");
     }
 
     #[test]
@@ -331,7 +391,7 @@ mod tests {
         let epic = tempfile::tempdir().unwrap();
         fs::create_dir_all(epic.path().join("auth")).unwrap();
         fs::write(epic.path().join("auth/big.bin"), vec![0u8; SNAPSHOT_MAX + 1]).unwrap();
-        let err = capture(epic.path(), "00").unwrap_err();
+        let err = capture(epic.path(), Some("00")).unwrap_err();
         assert!(err.message().contains("too large"));
     }
 

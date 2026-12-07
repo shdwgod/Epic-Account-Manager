@@ -256,11 +256,13 @@ impl App {
         }
 
         let result = (|| {
-            let cur = self.platform.read_token()
-                .filter(|token| !token.blob_hex.is_empty())
-                .ok_or_else(|| Error::app("no_epic_token", "No Epic Games token found. Sign in to the Launcher first (with \"Remember me\" enabled)."))?;
-
             let epic_dir = self.platform.epic_data_dir();
+            // Launcher 0.127+ keeps a session that is too long for Credential Manager sealed in
+            // auth.json instead, so either of the two is a session worth saving.
+            let cur = self.platform.read_token().filter(|token| !token.blob_hex.is_empty());
+            if cur.is_none() && !snapshot::has_sealed_token(&epic_dir) {
+                return Err(Error::app("no_epic_token", "No Epic Games token found. Sign in to the Launcher first (with \"Remember me\" enabled)."));
+            }
             let email = snapshot::read_email(&epic_dir)
                 .ok_or_else(|| Error::app("account_unidentified", "Could not identify the Epic account. Sign in again and wait for the Launcher to finish loading, then try again."))?;
             if let Some(name) = requested.as_ref() {
@@ -275,7 +277,7 @@ impl App {
                 }
             }
             let display_name = snapshot::read_display_name(&epic_dir);
-            let snapshot = snapshot::capture(&epic_dir, &cur.blob_hex)?;
+            let snapshot = snapshot::capture(&epic_dir, cur.as_ref().map(|token| token.blob_hex.as_str()))?;
             let p: &dyn crypto::Protector = &*self.platform;
             let token_encrypted = crypto::encrypt_open(p, &snapshot)?;
             let name = match requested.as_ref() {
@@ -289,7 +291,7 @@ impl App {
                 Profile {
                     v: 4,
                     username: email,
-                    credential_username: Some(cur.username),
+                    credential_username: cur.map(|token| token.username),
                     token_encrypted,
                     saved: Some(now_str()),
                     last_used: previous.as_ref().and_then(|profile| profile.last_used.clone()),
@@ -336,7 +338,12 @@ impl App {
                 detail,
             ));
         }
-        self.platform.write_token(prof.credential_username.as_deref().unwrap_or("credentials"), &opened.cred)?;
+        match opened.cred.as_deref() {
+            Some(blob) => self.platform.write_token(prof.credential_username.as_deref().unwrap_or("credentials"), blob)?,
+            // A session sealed in auth.json has no credential. The previous account's entry must
+            // not outlive the switch, or the Launcher could sign in with it instead.
+            None => self.platform.delete_token()?,
+        }
         snapshot::restore(&self.platform.epic_data_dir(), &files)?;
 
         if let Some(entry) = db.accounts.get_mut(&name) {

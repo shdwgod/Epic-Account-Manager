@@ -19,6 +19,8 @@ pub trait Platform: Protector + Send + Sync {
     /// Current Epic token from Windows Credential Manager, if any.
     fn read_token(&self) -> Option<Token>;
     fn write_token(&self, username: &str, blob_hex: &str) -> Result<()>;
+    /// Remove the Epic entry. Not having one is not an error.
+    fn delete_token(&self) -> Result<()>;
 
     fn epic_running(&self) -> bool;
     /// Snapshot of every running process; the core decides from it what to close.

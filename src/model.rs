@@ -55,9 +55,14 @@ pub struct Db {
 }
 
 /// Decrypted profile payload: the credential blob plus the session snapshot (`files`).
+///
+/// `cred` is missing for a session the Launcher sealed into `auth.json` instead of Windows
+/// Credential Manager. Builds from before that change cannot parse such a payload and refuse
+/// the profile, rather than restoring half a session.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Opened {
-    pub cred: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cred: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<BTreeMap<String, String>>,
 }
