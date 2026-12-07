@@ -709,8 +709,9 @@ function renderSettings() {
   const section = (title, ...rows) => h('section', {}, h('h2', { class: 'group-title' }, title), h('div', { class: 'group' }, ...rows));
 
   root.replaceChildren(h('div', { class: 'page-inner' },
-    h('button', { type: 'button', class: 'btn ghost back', onclick: closeSettings }, icon('chevronLeft'), t('settings.back')),
-    h('header', { class: 'settings-head' }, h('h1', {}, t('settings.title'))),
+    h('header', { class: 'settings-head' },
+      h('button', { type: 'button', class: 'btn ghost back', onclick: closeSettings }, icon('chevronLeft'), t('settings.back')),
+      h('h1', {}, t('settings.title'))),
     section(t('settings.general'),
       h('label', { class: 'setting' },
         h('div', { class: 'setting-text' }, h('b', {}, t('settings.launch')), h('p', {}, t('settings.launchText'))),
