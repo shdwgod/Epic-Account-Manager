@@ -18,11 +18,6 @@ window.LOCALES.pl = {
   "toolbar": {
     "search": "Szukaj kont"
   },
-  "manage": {
-    "enter": "Zarządzaj kontami",
-    "exit": "Gotowe",
-    "title": "Zarządzanie kontami"
-  },
   "session": {
     "checking": "Sprawdzanie Launchera…",
     "active": "Zalogowano jako {name}",
@@ -37,7 +32,6 @@ window.LOCALES.pl = {
   "tile": {
     "switch": "Przełącz na {name}",
     "more": "Więcej opcji",
-    "edit": "Edytuj {name}",
     "used": "Użyto {when}",
     "neverUsed": "Jeszcze nie używano",
     "active": "Aktywne",
