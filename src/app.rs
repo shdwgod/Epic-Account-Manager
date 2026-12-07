@@ -3,6 +3,7 @@
 
 use crate::crypto;
 use crate::error::{Error, Result};
+use crate::launcher::{self, GameChoice};
 use crate::model::{Db, Opened, Profile};
 use crate::platform::Platform;
 use crate::snapshot;
@@ -34,6 +35,12 @@ impl Drop for BusyGuard<'_> {
 
 fn arg_str<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+/// What to do with a running game when the Launcher has to be closed (`"close"` or `"keep"`;
+/// anything else means the user has not been asked yet).
+fn game_choice(v: &Value) -> GameChoice {
+    GameChoice::from_arg(v.get("game").and_then(Value::as_str))
 }
 
 /// A string argument that is `null`, missing or empty counts as "not given".
@@ -235,7 +242,9 @@ impl App {
 
         let was_running = self.platform.epic_running();
         if was_running {
-            self.platform.kill_epic();
+            // Fails with `game_running` before anything is closed when a game is open and the
+            // user has not chosen what to do with it yet.
+            launcher::close(&*self.platform, game_choice(arg))?;
         }
 
         let result = (|| {
@@ -303,7 +312,7 @@ impl App {
         let opened = self.open_profile(&prof)?;
         let files = opened.files.unwrap_or_default();
 
-        self.platform.kill_epic();
+        launcher::close(&*self.platform, game_choice(arg))?;
         let failed = snapshot::clear_session(&self.platform.epic_data_dir(), self.store.dir());
         self.platform.write_token(prof.credential_username.as_deref().unwrap_or("credentials"), &opened.cred)?;
         snapshot::restore(&self.platform.epic_data_dir(), &files)?;

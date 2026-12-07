@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use serde_json::Value;
 use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, Instant};
 
 const SNAPSHOT_DIRS: &[&str] = &["auth"];
 const CLEAR_ITEMS: &[&str] = &["auth", "EBWebView"];
@@ -15,6 +16,10 @@ const CLEAR_ITEMS: &[&str] = &["auth", "EBWebView"];
 const AUTH_JSON: &[&str] = &["auth/auth.json", "auth.json"];
 const SNAPSHOT_MAX: usize = 8 * 1024 * 1024;
 const KEEP_BACKUPS: usize = 3;
+/// How long moving a session folder is retried: right after the Launcher is closed, Windows
+/// can still hold handles on its folders for a moment.
+const MOVE_RETRY: Duration = Duration::from_secs(5);
+const MOVE_RETRY_STEP: Duration = Duration::from_millis(250);
 
 fn walk_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
     for entry in fs::read_dir(dir)? {
@@ -147,6 +152,42 @@ pub fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Errors that waiting cannot fix: a target that already exists, a folder that is missing,
+/// another volume. Anything else (in practice a lock held by a closing process) may pass.
+fn is_transient(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind::*;
+    !matches!(
+        error.kind(),
+        NotFound | AlreadyExists | DirectoryNotEmpty | CrossesDevices | NotADirectory | IsADirectory | InvalidInput
+    )
+}
+
+/// Run `attempt` until it works, trying again every `step` for up to `retry_for` as long as the
+/// error may go away by itself. Any other error is returned at once.
+fn retry_transient(
+    retry_for: Duration,
+    step: Duration,
+    mut attempt: impl FnMut() -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let give_up = Instant::now() + retry_for;
+    loop {
+        match attempt() {
+            Err(error) if is_transient(&error) && Instant::now() < give_up => std::thread::sleep(step),
+            other => return other,
+        }
+    }
+}
+
+/// Move a folder by renaming it, retrying while Windows may still hold it. If it cannot be
+/// renamed (another volume, a lock that does not go away) it is copied and the original removed.
+fn move_dir(src: &Path, target: &Path, retry_for: Duration) -> std::io::Result<()> {
+    if retry_transient(retry_for, MOVE_RETRY_STEP, || fs::rename(src, target)).is_ok() {
+        return Ok(());
+    }
+    copy_dir(src, target)?;
+    fs::remove_dir_all(src)
+}
+
 /// Move the launcher's current session folders into `<data_dir>/backup/<utc-stamp>`
 /// (never deleting them outright) and keep only the last few backups.
 /// Returns the items that could not be moved (usually: files still in use).
@@ -163,12 +204,7 @@ pub fn clear_session(epic_data: &Path, data_dir: &Path) -> Vec<String> {
         }
         let moved = (|| -> std::io::Result<()> {
             fs::create_dir_all(&dest)?;
-            let target = dest.join(item);
-            if fs::rename(&src, &target).is_err() {
-                copy_dir(&src, &target)?;
-                fs::remove_dir_all(&src)?;
-            }
-            Ok(())
+            move_dir(&src, &dest.join(item), MOVE_RETRY)
         })();
         if moved.is_err() {
             failed.push((*item).to_string());
@@ -275,6 +311,75 @@ mod tests {
         fs::write(epic.path().join("auth/big.bin"), vec![0u8; SNAPSHOT_MAX + 1]).unwrap();
         let err = capture(epic.path(), "00").unwrap_err();
         assert!(err.message().contains("too large"));
+    }
+
+    fn io_error(kind: std::io::ErrorKind) -> std::io::Error {
+        std::io::Error::from(kind)
+    }
+
+    #[test]
+    fn a_transient_error_is_retried_until_it_passes() {
+        let mut attempts = 0;
+        let result = retry_transient(Duration::from_secs(5), Duration::from_millis(1), || {
+            attempts += 1;
+            if attempts < 4 { Err(io_error(std::io::ErrorKind::PermissionDenied)) } else { Ok(()) }
+        });
+        assert!(result.is_ok());
+        assert_eq!(attempts, 4);
+    }
+
+    #[test]
+    fn retrying_gives_up_after_the_time_is_up() {
+        let started = Instant::now();
+        let mut attempts = 0;
+        let result = retry_transient(Duration::from_millis(60), Duration::from_millis(10), || {
+            attempts += 1;
+            Err(io_error(std::io::ErrorKind::PermissionDenied))
+        });
+        assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
+        assert!(attempts > 1, "it tried more than once: {attempts}");
+        assert!(started.elapsed() >= Duration::from_millis(60));
+    }
+
+    #[test]
+    fn errors_that_waiting_cannot_fix_are_returned_at_once() {
+        for kind in [std::io::ErrorKind::NotFound, std::io::ErrorKind::AlreadyExists, std::io::ErrorKind::DirectoryNotEmpty] {
+            let mut attempts = 0;
+            let result = retry_transient(Duration::from_secs(5), Duration::from_millis(1), || {
+                attempts += 1;
+                Err(io_error(kind))
+            });
+            assert_eq!(result.unwrap_err().kind(), kind);
+            assert_eq!(attempts, 1, "{kind:?} is not worth waiting for");
+        }
+    }
+
+    #[test]
+    fn move_dir_renames_when_it_can() {
+        let root = tempfile::tempdir().unwrap();
+        write(&root.path().join("from/a.dat"), "A");
+        move_dir(&root.path().join("from"), &root.path().join("to"), Duration::from_secs(5)).unwrap();
+        assert!(!root.path().join("from").exists());
+        assert_eq!(fs::read_to_string(root.path().join("to/a.dat")).unwrap(), "A");
+    }
+
+    #[test]
+    fn move_dir_falls_back_to_copy_without_waiting_when_the_target_exists() {
+        let root = tempfile::tempdir().unwrap();
+        write(&root.path().join("from/a.dat"), "A");
+        write(&root.path().join("to/keep.dat"), "K"); // a non-empty target cannot be renamed onto
+        let started = Instant::now();
+        move_dir(&root.path().join("from"), &root.path().join("to"), Duration::from_secs(5)).unwrap();
+        assert!(started.elapsed() < Duration::from_secs(2), "no point in retrying that: {:?}", started.elapsed());
+        assert!(!root.path().join("from").exists(), "the original is removed after the copy");
+        assert_eq!(fs::read_to_string(root.path().join("to/a.dat")).unwrap(), "A");
+        assert_eq!(fs::read_to_string(root.path().join("to/keep.dat")).unwrap(), "K");
+    }
+
+    #[test]
+    fn move_dir_reports_a_missing_folder() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(move_dir(&root.path().join("nope"), &root.path().join("to"), Duration::from_secs(5)).is_err());
     }
 
     #[test]

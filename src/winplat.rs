@@ -2,8 +2,9 @@
 
 use crate::crypto::{unhex, Protector};
 use crate::error::{Error, Result};
+use crate::launcher;
 use crate::model::Token;
-use crate::platform::Platform;
+use crate::platform::{Platform, ProcessInfo};
 use crate::win_ffi;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -65,13 +66,22 @@ impl Platform for WinPlatform {
             .contains("epicgameslauncher.exe")
     }
 
-    fn kill_epic(&self) {
-        run("taskkill", &["/F", "/IM", "EpicGamesLauncher.exe"]);
-        run("taskkill", &["/F", "/IM", "EpicWebHelper.exe"]);
+    fn processes(&self) -> Result<Vec<ProcessInfo>> {
+        win_ffi::process_snapshot()
+    }
+
+    fn kill_process(&self, pid: u32, tree: bool) {
+        let args = launcher::taskkill_args(pid, tree);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        run("taskkill", &args);
+    }
+
+    fn wait_launcher_exit(&self) {
         let deadline = Instant::now() + Duration::from_secs(8);
         while Instant::now() < deadline {
             if !self.epic_running() {
-                std::thread::sleep(Duration::from_millis(400));
+                // Windows needs a moment to let go of the files the Launcher had open.
+                std::thread::sleep(Duration::from_millis(600));
                 return;
             }
             std::thread::sleep(Duration::from_millis(200));

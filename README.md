@@ -29,6 +29,7 @@
 - **Profile picker UI** with colours, pictures, pinning and search
 - **Native Windows installer**: Start Menu and optional desktop shortcuts, clean uninstall, no Node.js or Electron
 - **Safe**: the previous session is backed up before every switch
+- **Games stay open**: only the Launcher is closed. If a game started from it is running, you choose whether it stays open or is closed too
 
 > Works with the new **Preview Launcher** only.
 
@@ -58,12 +59,12 @@ To build the Windows installer locally, install [Inno Setup 6](https://jrsoftwar
 The UI is plain HTML, CSS and JS in `ui/`. To work on it in a browser with a fake backend:
 
 ```bash
-node ui-dev/serve.mjs   # http://localhost:5173  (?empty ?signedout ?unsaved ?many ?nolauncher)
+node ui-dev/serve.mjs   # http://localhost:5173  (?empty ?signedout ?unsaved ?many ?nolauncher ?game)
 ```
 
 ## How it works
 
-The Launcher keeps you signed in with a Windows Credential Manager entry plus session files in `%LOCALAPPDATA%\com.epicgames.eglv2\auth`. Saving takes an encrypted snapshot of both. Switching closes the Launcher, backs up the current session, restores the chosen snapshot and (optionally) starts the Launcher again.
+The Launcher keeps you signed in with a Windows Credential Manager entry plus session files in `%LOCALAPPDATA%\com.epicgames.eglv2\auth`. Saving takes an encrypted snapshot of both. Switching closes the Launcher and its own helper processes (its WebView2), backs up the current session, restores the chosen snapshot and (optionally) starts the Launcher again. The process list is read first: the Launcher is closed on its own, never together with the games it started, which are children of its process. If one is running, the app asks before it closes anything and you pick *Leave the game running*, *Close the game too* or *Cancel*.
 
 Data lives in `%LOCALAPPDATA%\EpicAccountManager`: `accounts.json`, the last 3 session backups and the WebView2 cache.
 

@@ -94,6 +94,12 @@ window.LOCALES.es = {
     "done": "Perfil actualizado",
     "imageError": "No se pudo leer esta imagen."
   },
+  "game": {
+    "title": "Hay un juego en ejecución",
+    "text": "{game} se abrió desde el Launcher. Hay que cerrar el Launcher para continuar. ¿Dejar el juego abierto o cerrarlo también?",
+    "keep": "Dejar el juego abierto",
+    "close": "Cerrar también el juego"
+  },
   "delete": {
     "title": "Eliminar perfil",
     "text": "¿Eliminar «{name}»? No se puede deshacer.",
@@ -173,6 +179,8 @@ window.LOCALES.es = {
     "session_too_large": "La carpeta de sesión de Epic es demasiado grande para guardarla.",
     "dpapi_encrypt_failed": "Error al cifrar con DPAPI de Windows.",
     "dpapi_decrypt_failed": "No se puede descifrar este perfil (¿guardado por otro usuario de Windows u otro PC?).",
-    "credential_write_failed": "No se pudo escribir la credencial en el Administrador de credenciales de Windows."
+    "credential_write_failed": "No se pudo escribir la credencial en el Administrador de credenciales de Windows.",
+    "game_running": "Hay un juego abierto desde el Launcher: {detail}.",
+    "process_list_failed": "No se pudo obtener la lista de procesos en ejecución, así que no se cerró el Launcher."
 }
 };

@@ -4,20 +4,31 @@ use eam::app::App;
 use eam::crypto::{self, Protector};
 use eam::error::Result;
 use eam::model::Token;
-use eam::platform::Platform;
+use eam::platform::{Platform, ProcessInfo};
 use eam::snapshot;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+
+/// The Launcher's process id in the fake process list.
+const LAUNCHER_PID: u32 = 1000;
 
 struct Fake {
     root: PathBuf,
     token: Mutex<Option<Token>>,
     running: Mutex<bool>,
+    /// How many times the Launcher process itself was killed.
     kills: Mutex<u32>,
     starts: Mutex<u32>,
     exe: Option<PathBuf>,
+    /// Processes besides the Launcher (helpers, games, other apps).
+    others: Mutex<Vec<ProcessInfo>>,
+    /// Every `kill_process` call as `(pid, whole tree?)`, in order.
+    killed: Mutex<Vec<(u32, bool)>>,
+    /// Make the process list fail, as if the OS refused to give it.
+    listing_fails: Mutex<bool>,
 }
 
 impl Fake {
@@ -33,7 +44,40 @@ impl Fake {
             kills: Mutex::new(0),
             starts: Mutex::new(0),
             exe: with_exe.then_some(exe),
+            others: Mutex::new(Vec::new()),
+            killed: Mutex::new(Vec::new()),
+            listing_fails: Mutex::new(false),
         })
+    }
+
+    /// A running process besides the Launcher.
+    fn spawn(&self, pid: u32, parent: u32, name: &str) {
+        self.others.lock().unwrap().push(ProcessInfo { pid, parent, name: name.to_string() });
+    }
+
+    /// Is the process (other than the Launcher) still running?
+    fn alive(&self, pid: u32) -> bool {
+        self.others.lock().unwrap().iter().any(|p| p.pid == pid)
+    }
+
+    fn killed(&self) -> Vec<(u32, bool)> {
+        self.killed.lock().unwrap().clone()
+    }
+
+    /// The Launcher is running with its WebView2 (and a Launcher-unrelated WebView2 of another app).
+    fn launcher_with_helpers(&self) {
+        *self.running.lock().unwrap() = true;
+        self.spawn(2001, LAUNCHER_PID, "msedgewebview2.exe");
+        self.spawn(2002, 2001, "msedgewebview2.exe");
+        self.spawn(2003, LAUNCHER_PID, "EpicWebHelper.exe");
+        self.spawn(4000, 1, "other-app.exe");
+        self.spawn(4001, 4000, "msedgewebview2.exe");
+    }
+
+    /// Fortnite was started from the Launcher: `FortniteLauncher.exe` with the game below it.
+    fn game_started_from_launcher(&self) {
+        self.spawn(3000, LAUNCHER_PID, "FortniteLauncher.exe");
+        self.spawn(3001, 3000, "FortniteClient-Win64-Shipping.exe");
     }
 
     /// Pretend the user signed in to `user` in the launcher. The launcher writes the
@@ -80,10 +124,40 @@ impl Platform for Fake {
     fn epic_running(&self) -> bool {
         *self.running.lock().unwrap()
     }
-    fn kill_epic(&self) {
-        *self.kills.lock().unwrap() += 1;
-        *self.running.lock().unwrap() = false;
+    fn processes(&self) -> Result<Vec<ProcessInfo>> {
+        if *self.listing_fails.lock().unwrap() {
+            return Err(eam::error::Error::app("process_list_failed", "Could not list the running processes."));
+        }
+        let mut list = Vec::new();
+        if *self.running.lock().unwrap() {
+            list.push(ProcessInfo { pid: LAUNCHER_PID, parent: 1, name: "EpicGamesLauncher.exe".into() });
+        }
+        list.extend(self.others.lock().unwrap().iter().cloned());
+        Ok(list)
     }
+    fn kill_process(&self, pid: u32, tree: bool) {
+        self.killed.lock().unwrap().push((pid, tree));
+        if pid == LAUNCHER_PID {
+            *self.kills.lock().unwrap() += 1;
+            *self.running.lock().unwrap() = false;
+        }
+        // Like taskkill: with `/T` everything below the process goes too, without it only the process.
+        let mut others = self.others.lock().unwrap();
+        let mut gone = HashSet::from([pid]);
+        while tree {
+            let before = gone.len();
+            for p in others.iter() {
+                if gone.contains(&p.parent) {
+                    gone.insert(p.pid);
+                }
+            }
+            if gone.len() == before {
+                break;
+            }
+        }
+        others.retain(|p| !gone.contains(&p.pid));
+    }
+    fn wait_launcher_exit(&self) {}
     fn start_epic(&self, _exe: &Path) -> Result<()> {
         *self.starts.lock().unwrap() += 1;
         *self.running.lock().unwrap() = true;
@@ -146,6 +220,11 @@ fn save_as(app: &App, name: &str) -> Value {
 
 fn switch(app: &App, name: &str) -> Value {
     app.call("switch", &json!({ "name": name }))
+}
+
+/// Switch and tell the core what to do with a running game (`"keep"` or `"close"`).
+fn switch_with_game(app: &App, name: &str, game: &str) -> Value {
+    app.call("switch", &json!({ "name": name, "game": game }))
 }
 
 fn profile<'a>(state: &'a Value, name: &str) -> &'a Value {
@@ -629,4 +708,155 @@ fn switch_still_succeeds_when_the_launcher_cannot_be_started() {
     assert!(profile(&st, "Alice")["lastUsed"].is_string(), "the switch is recorded");
     let status = ok(app.call("status", &json!({})));
     assert_eq!(status["activeProfile"], json!("Alice"));
+}
+
+// ---- closing the Launcher: helpers, games, and the question about a running game ----------
+
+/// Two saved accounts, the Launcher signed in to Bob.
+fn two_accounts() -> (tempfile::TempDir, Arc<Fake>, App) {
+    let (d, fake, app) = setup();
+    fake.sign_in("alice@x", Some("Alice"), "a1a1", "SESSION-ALICE");
+    ok(save(&app));
+    fake.sign_in("bob@x", Some("Bob"), "b2b2", "SESSION-BOB");
+    ok(save(&app));
+    fake.killed.lock().unwrap().clear();
+    (d, fake, app)
+}
+
+#[test]
+fn switching_closes_the_launcher_and_its_helpers_but_nothing_else() {
+    let (_d, fake, app) = two_accounts();
+    fake.launcher_with_helpers();
+
+    ok(switch(&app, "Alice"));
+
+    // The Launcher without `/T`, then each helper root with its subtree, in that order.
+    assert_eq!(fake.killed(), vec![(LAUNCHER_PID, false), (2001, true), (2003, true)]);
+    assert!(!fake.alive(2001) && !fake.alive(2002) && !fake.alive(2003), "the Launcher's WebView2 is gone");
+    assert!(fake.alive(4000) && fake.alive(4001), "another app's WebView2 is left alone");
+    assert_eq!(fake.session(), "SESSION-ALICE");
+}
+
+#[test]
+fn a_running_game_is_asked_about_before_anything_is_closed() {
+    let (_d, fake, app) = two_accounts();
+    fake.launcher_with_helpers();
+    fake.game_started_from_launcher();
+
+    let answer = switch(&app, "Alice");
+    let (code, message) = err_kind(answer.clone());
+    assert_eq!(code, "game_running");
+    assert!(message.contains("FortniteLauncher.exe"), "{message}");
+    assert_eq!(answer["error"]["detail"], json!("FortniteLauncher.exe"));
+
+    assert!(fake.killed().is_empty(), "nothing is closed until the user answers");
+    assert!(*fake.running.lock().unwrap());
+    assert_eq!(fake.session(), "SESSION-BOB", "the session is untouched");
+    assert_eq!(fake.read_token().unwrap().blob_hex, "b2b2");
+}
+
+#[test]
+fn an_answer_that_is_not_keep_or_close_still_asks() {
+    let (_d, fake, app) = two_accounts();
+    fake.launcher_with_helpers();
+    fake.game_started_from_launcher();
+    for game in ["", "maybe", "CLOSE"] {
+        let (code, _) = err_kind(switch_with_game(&app, "Alice", game));
+        assert_eq!(code, "game_running", "{game:?}");
+    }
+    assert!(fake.killed().is_empty());
+}
+
+#[test]
+fn keeping_the_game_closes_only_the_launcher_side() {
+    let (_d, fake, app) = two_accounts();
+    fake.launcher_with_helpers();
+    fake.game_started_from_launcher();
+
+    ok(switch_with_game(&app, "Alice", "keep"));
+
+    assert_eq!(fake.killed(), vec![(LAUNCHER_PID, false), (2001, true), (2003, true)]);
+    assert!(fake.alive(3000) && fake.alive(3001), "the game keeps running");
+    assert_eq!(fake.session(), "SESSION-ALICE");
+    assert_eq!(*fake.starts.lock().unwrap(), 1, "the Launcher is started again");
+}
+
+#[test]
+fn closing_the_game_ends_its_whole_process_tree() {
+    let (_d, fake, app) = two_accounts();
+    fake.launcher_with_helpers();
+    fake.game_started_from_launcher();
+
+    ok(switch_with_game(&app, "Alice", "close"));
+
+    assert_eq!(fake.killed(), vec![(LAUNCHER_PID, false), (2001, true), (2003, true), (3000, true)]);
+    assert!(!fake.alive(3000) && !fake.alive(3001), "the game and the process below it are gone");
+    assert!(fake.alive(4000), "unrelated processes are left alone");
+    assert_eq!(fake.session(), "SESSION-ALICE");
+}
+
+#[test]
+fn a_child_of_the_launcher_that_is_not_known_counts_as_a_game() {
+    let (_d, fake, app) = two_accounts();
+    fake.launcher_with_helpers();
+    fake.spawn(3100, LAUNCHER_PID, "SomethingNew.exe");
+
+    let answer = switch(&app, "Alice");
+    assert_eq!(err_kind(answer.clone()).0, "game_running");
+    assert_eq!(answer["error"]["detail"], json!("SomethingNew.exe"));
+    assert!(fake.killed().is_empty());
+}
+
+#[test]
+fn saving_asks_about_a_running_game_too() {
+    let (_d, fake, app) = setup();
+    fake.sign_in("alice@x", Some("Alice"), "a1a1", "SESSION-ALICE");
+    fake.launcher_with_helpers();
+    fake.game_started_from_launcher();
+
+    let (code, _) = err_kind(save(&app));
+    assert_eq!(code, "game_running");
+    assert!(fake.killed().is_empty(), "nothing is closed until the user answers");
+    assert!(names(&ok(app.call("state", &json!({})))).is_empty(), "and nothing is saved");
+    assert_eq!(*fake.starts.lock().unwrap(), 0);
+
+    let st = ok(app.call("save", &json!({ "game": "keep" })));
+    assert_eq!(names(&st), vec!["Alice"]);
+    assert!(fake.alive(3000), "the game keeps running");
+    assert_eq!(*fake.starts.lock().unwrap(), 1, "the Launcher that was running is started again");
+}
+
+#[test]
+fn a_game_that_is_not_started_by_the_launcher_is_none_of_our_business() {
+    let (_d, fake, app) = two_accounts();
+    fake.launcher_with_helpers();
+    fake.spawn(3200, 4000, "SomeGame.exe"); // child of another app
+
+    ok(switch(&app, "Alice"));
+    assert!(fake.alive(3200));
+}
+
+#[test]
+fn nothing_is_closed_when_the_launcher_is_not_running() {
+    let (_d, fake, app) = two_accounts();
+    // A game whose Launcher has already exited: its parent is gone, so it is not "started by the Launcher".
+    fake.spawn(3300, 9999, "FortniteLauncher.exe");
+
+    ok(switch(&app, "Alice"));
+    assert!(fake.killed().is_empty());
+    assert!(fake.alive(3300));
+    assert_eq!(*fake.starts.lock().unwrap(), 1);
+}
+
+#[test]
+fn if_the_process_list_cannot_be_read_nothing_is_changed() {
+    let (_d, fake, app) = two_accounts();
+    *fake.running.lock().unwrap() = true;
+    *fake.listing_fails.lock().unwrap() = true;
+
+    let (code, _) = err_kind(switch(&app, "Alice"));
+    assert_eq!(code, "process_list_failed");
+    assert!(fake.killed().is_empty());
+    assert_eq!(fake.session(), "SESSION-BOB");
+    assert_eq!(fake.read_token().unwrap().blob_hex, "b2b2");
 }
