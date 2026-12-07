@@ -34,8 +34,8 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [target.'cfg(windows)'.dependencies]
-wry = "0.57"
-tao = "0.37"
+wry = "0.58"
+tao = "0.38"
 rfd = "0.17"
 raw-window-handle = "0.6"
 
