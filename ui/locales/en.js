@@ -90,7 +90,7 @@ window.LOCALES.en = {
   },
   "game": {
     "title": "A game is running",
-    "text": "The game {game} was started by the Launcher. The Launcher must close before switching accounts. Keep the game running or close it?"
+    "text": "The game {game} was started by the Launcher. The Launcher must close before switching accounts. Keep the game running or close it?",
     "keep": "Leave the game running",
     "close": "Close Game"
   },
