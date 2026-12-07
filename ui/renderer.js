@@ -185,12 +185,12 @@ function toast(message, type = 'ok', action = null) {
 }
 
 /* ------------------------------------------------------------------ dialogs */
-function openDialog({ title, hint, children = [], confirm, danger = false, hideCancel = false, extra = null, onSubmit }) {
+function openDialog({ title, hint, children = [], confirm, danger = false, hideCancel = false, extra = null, onSubmit, className = '' }) {
   return new Promise((resolve) => {
     const previous = document.activeElement;
     const err = h('p', { class: 'form-error', role: 'alert' });
     const okBtn = h('button', { type: 'submit', class: `btn ${danger ? 'danger' : 'primary'}` }, confirm);
-    const form = h('form', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, novalidate: true },
+    const form = h('form', { class: `dialog ${className}`.trim(), role: 'dialog', 'aria-modal': 'true', 'aria-label': title, novalidate: true },
       h('h2', {}, title),
       hint ? h('p', { class: 'hint' }, hint) : null,
       ...children, err,
@@ -473,6 +473,7 @@ function askAboutGame(game) {
     title: t('game.title'),
     hint: t('game.text', { game }),
     confirm: t('game.keep'),
+    className: 'game-dialog',
     extra: h('button', { type: 'button', class: 'btn ghost danger-text', onclick: () => openDialogCtl?.close('close') }, t('game.close')),
     onSubmit: () => 'keep',
   });
