@@ -1,12 +1,9 @@
 # Changelog
 
-## Unreleased
+## 2.3.0
 
 ### Security
 - Updated `wry` to 0.58 and `tao` to 0.38. This moves the Linux-only `gtk`/`glib` dependencies off the vulnerable `glib` 0.18 (GHSA-wrw7-89jp-8q8g, fixed in 0.20); the lock file now has `glib` 0.22. The Windows build never compiled that code.
-
-### Fixed
-- **Epic Games Launcher 0.127 and later.** When a session is too long for one Windows Credential Manager entry, the Launcher seals it in `auth.json` (`prod.encrypted_tokens.data`) and there is no credential at all. Saving failed with "No Epic Games token found" and no account could be saved or switched. An account is now saved when it has the credential, the sealed token, or both. Switching to an account without a credential deletes the credential left by the previous one, so it cannot be used by mistake. The sealed token is never decrypted. A profile saved this way is refused by older builds of this app instead of being half-restored. (Same problem as TcNo-Acc-Switcher#574 / #576.)
 
 ### Changed
 - **No more passwords.** Profiles are protected by Windows DPAPI only; the password option, strength meter and the "Require a password" setting are gone. Profiles saved with a password by an older version can no longer be opened: sign in to the account and use *Update saved session* once.
@@ -23,6 +20,7 @@
 - **Settings is now a page** instead of a pop-up: big rows, the whole "Open Launcher after switching" row toggles, and the Launcher path is shown in full with a clear status (found automatically / your own file / not found). `Esc` or **Back** returns to the accounts.
 
 ### Fixed
+- **Epic Games Launcher 0.127 and later.** When a session is too long for one Windows Credential Manager entry, the Launcher seals it in `auth.json` (`prod.encrypted_tokens.data`) and there is no credential at all. Saving failed with "No Epic Games token found" and no account could be saved or switched. An account is now saved when it has the credential, the sealed token, or both. Switching to an account without a credential deletes the credential left by the previous one, so it cannot be used by mistake. The sealed token is never decrypted. A profile saved this way is refused by older builds of this app instead of being half-restored. (Same problem as TcNo-Acc-Switcher#574 / #576.)
 - **Switching no longer closes a running game.** The Launcher used to be closed by image name, which also took down anything that depends on it. The app now lists the running processes first and closes the Launcher (without its process tree), its own WebView2 helpers (with theirs) and nothing else. Another app's `msedgewebview2.exe` is never touched, and neither is a game.
 - **A game that is running is asked about**, before anything is closed: *Leave the game running*, *Close the game too* or *Cancel*. This applies to switching and to saving, and the UI dev server can pretend a game is running with `?game`. The backend answers `game_running` until `save` / `switch` get `game: "keep"` or `game: "close"`. If the process list cannot be read the command fails with `process_list_failed` and nothing is changed.
 - Moving the session folders into the backup is retried for up to 5 seconds while Windows may still hold them (the Launcher's WebView2 keeps `EBWebView` locked for a moment), instead of giving up after the first failed rename. Errors that waiting cannot fix go straight to the copy-and-delete fallback.
