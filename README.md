@@ -54,7 +54,7 @@ cargo build --release   # target/release/epic-account-manager.exe
 cargo test              # core logic tests
 ```
 
-To build the Windows installer locally, install [Inno Setup 6](https://jrsoftware.org/isinfo.php), place the Microsoft WebView2 Evergreen Bootstrapper at `dist/MicrosoftEdgeWebView2Setup.exe`, and build the app first. Then run `ISCC.exe /DMyAppVersion=2.2.0 installer.iss`. The installer is written to `dist/`.
+To build the Windows installer locally, install [Inno Setup 6](https://jrsoftware.org/isinfo.php), place the Microsoft WebView2 Evergreen Bootstrapper at `dist/MicrosoftEdgeWebView2Setup.exe`, and build the app first. Then run `ISCC.exe /DMyAppVersion=2.3.0 installer.iss`. The installer is written to `dist/`.
 
 The UI is plain HTML, CSS and JS in `ui/`. To work on it in a browser with a fake backend:
 
