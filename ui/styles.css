@@ -269,6 +269,8 @@ label.setting:hover { background: var(--raised); }
 .form-error { color: var(--danger); min-height: 18px; font-size: 13px; margin-bottom: 8px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .dialog-extra { margin-right: auto; }
+.game-dialog .dialog-actions { flex-wrap: wrap; }
+.game-dialog .dialog-extra { flex: 1 0 100%; margin-right: 0; }
 .dialog .steps { margin-top: 4px; }
 
 .edit-top { display: flex; gap: 20px; align-items: center; margin-bottom: 18px; }
@@ -313,6 +315,9 @@ label.setting:hover { background: var(--raised); }
   .status { border-radius: 22px; }
   .stage { padding: 0 20px 40px; }
   .accounts { gap: 30px 24px; }
+}
+@media (max-width: 420px) {
+  .game-dialog .dialog-actions > .btn { flex: 1 1 100%; }
 }
 @media (max-height: 640px) {
   .status { margin-bottom: 30px; }
