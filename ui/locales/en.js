@@ -18,11 +18,6 @@ window.LOCALES.en = {
   "toolbar": {
     "search": "Search accounts"
   },
-  "manage": {
-    "enter": "Manage accounts",
-    "exit": "Done",
-    "title": "Manage accounts"
-  },
   "session": {
     "checking": "Checking the Launcher…",
     "active": "Signed in as {name}",
@@ -37,7 +32,6 @@ window.LOCALES.en = {
   "tile": {
     "switch": "Switch to {name}",
     "more": "More options",
-    "edit": "Edit {name}",
     "used": "Used {when}",
     "neverUsed": "Not used yet",
     "active": "Active",
