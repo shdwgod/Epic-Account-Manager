@@ -209,8 +209,9 @@ body:has(#viewSettings:not([hidden])) .ambient { opacity: 0; }
 /* ---- settings page ---- */
 .page { height: 100vh; overflow-y: auto; padding: 28px 32px 48px; }
 .page-inner { max-width: 680px; margin: 0 auto; }
-.back { margin: 0 0 6px -12px; }
-.settings-head h1 { font-size: 28px; font-weight: 500; letter-spacing: -.015em; margin-bottom: 4px; }
+.settings-head { display: flex; align-items: center; gap: 16px; margin-bottom: 0; }
+.back { margin: 0; flex: none; }
+.settings-head h1 { font-size: 28px; font-weight: 500; letter-spacing: -.015em; margin: 0; }
 .group-title { font-size: 13px; font-weight: 600; color: var(--muted); margin: 28px 0 8px 4px; font-family: var(--font); }
 .group { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 16px 18px; }
