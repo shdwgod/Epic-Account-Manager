@@ -18,11 +18,6 @@ window.LOCALES.es = {
   "toolbar": {
     "search": "Buscar cuentas"
   },
-  "manage": {
-    "enter": "Gestionar cuentas",
-    "exit": "Hecho",
-    "title": "Gestionar cuentas"
-  },
   "session": {
     "checking": "Comprobando el Launcher…",
     "active": "Sesión iniciada como {name}",
@@ -37,7 +32,6 @@ window.LOCALES.es = {
   "tile": {
     "switch": "Cambiar a {name}",
     "more": "Más opciones",
-    "edit": "Editar {name}",
     "used": "Usada {when}",
     "neverUsed": "Aún sin usar",
     "active": "Activa",
