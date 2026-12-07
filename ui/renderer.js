@@ -70,7 +70,6 @@ let busy = false;
 let statusSeq = 0;
 let view = 'home'; // 'home' | 'settings'
 let openDialogCtl = null;
-let managing = false;    // "Manage accounts": tiles open the editor instead of switching
 let introPending = true; // the tiles rise in once, on the first render with accounts
 
 const HUES = [8, 32, 48, 140, 175, 210, 262, 320];
@@ -294,12 +293,6 @@ const SEARCH_MIN = 6; // search only appears once the list is long enough to nee
 
 function syncSearch() { $('#searchWrap').classList.toggle('filled', !!query); }
 
-function setManaging(on) {
-  managing = on;
-  renderStatic();
-  renderGrid();
-}
-
 function renderStatic() {
   $('#btnSettings').replaceChildren(icon('gear'));
   $('#btnSettings').title = t('bar.settings');
@@ -307,9 +300,7 @@ function renderStatic() {
   $('#searchIcon').innerHTML = ICONS.search;
   $('#search').placeholder = t('toolbar.search');
   $('#search').setAttribute('aria-label', t('toolbar.search'));
-  $('#viewHome').classList.toggle('managing', managing);
-  $('#pageTitle').textContent = t(managing ? 'manage.title' : 'page.title');
-  $('#btnManage').textContent = t(managing ? 'manage.exit' : 'manage.enter');
+  $('#pageTitle').textContent = t('page.title');
 }
 
 function renderSession() {
@@ -362,15 +353,14 @@ function renderTile(p, index, animate) {
   const art = h('span', { class: 'tile-art' },
     p.avatar ? h('img', { src: p.avatar, alt: '' }) : h('span', { class: 'tile-initial' }, p.name.trim().charAt(0) || '?'),
     h('span', { class: 'tile-sheen' }),
-    active ? h('span', { class: 'tile-badge' }, h('span', { class: 'dot' }), t('tile.active')) : h('span', { class: 'tile-switch' }, icon('swap'), t('tile.switchCue')),
-    h('span', { class: 'tile-edit' }, icon('pencil')));
+    active ? h('span', { class: 'tile-badge' }, h('span', { class: 'dot' }), t('tile.active')) : h('span', { class: 'tile-switch' }, icon('swap'), t('tile.switchCue')));
   art.addEventListener('pointermove', (e) => {
     const r = art.getBoundingClientRect();
     art.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
     art.style.setProperty('--my', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
   });
 
-  const main = h('button', { type: 'button', class: 'tile-main', 'aria-label': t(managing ? 'tile.edit' : 'tile.switch', { name: p.name }), onclick: () => (managing ? doEdit(p) : doSwitch(p)) },
+  const main = h('button', { type: 'button', class: 'tile-main', 'aria-label': t('tile.switch', { name: p.name }), onclick: () => doSwitch(p) },
     art,
     h('span', { class: 'tile-name', title: p.name }, h('span', { class: 'tile-name-text' }, p.name), p.pinned ? h('span', { class: 'flag', title: t('tile.pinned') }, icon('pin')) : null),
     meta);
@@ -426,10 +416,8 @@ function renderEmpty() {
   const noMatch = total > 0 && visibleProfiles().length === 0;
   const empty = $('#empty');
   if (total < SEARCH_MIN && query) { query = ''; $('#search').value = ''; syncSearch(); } // search is hidden, so a stale filter must not linger
-  if (total === 0 && managing) { managing = false; renderStatic(); }
   empty.hidden = !(total === 0 || noMatch);
   $('#searchWrap').hidden = total < SEARCH_MIN;
-  $('#btnManage').hidden = total === 0;
   $('#grid').hidden = total === 0 || noMatch;
   if (empty.hidden) return;
   if (total === 0) {
@@ -758,7 +746,6 @@ document.addEventListener('keydown', (e) => {
   else if (e.ctrlKey && e.key.toLowerCase() === 'n') { e.preventDefault(); doSave(); }
   else if (e.ctrlKey && e.key === ',') { e.preventDefault(); openSettings(); }
   else if (e.key === 'Escape' && e.target.id === 'search') { query = ''; e.target.value = ''; e.target.blur(); syncSearch(); renderAll(); }
-  else if (e.key === 'Escape' && managing) setManaging(false);
   else if (e.key.startsWith('Arrow') && !typing && moveFocus(e.key)) e.preventDefault();
 });
 
@@ -772,7 +759,6 @@ async function init() {
   renderStatic();
   if (!window.api) { $('#main').replaceChildren(h('p', { class: 'hint' }, t('app.apiMissing'))); return; }
   $('#btnSettings').addEventListener('click', openSettings);
-  $('#btnManage').addEventListener('click', () => setManaging(!managing));
   $('#search').addEventListener('input', (e) => { query = e.target.value; syncSearch(); renderGrid(); renderEmpty(); });
   renderSession();
 
