@@ -148,7 +148,8 @@ window.LOCALES.es = {
   },
   "lang": {
     "en": "English",
-    "es": "Español"
+    "es": "Español",
+    "pl": "Polski"
   },
   "dialog": {
     "pickLauncher": "Selecciona EpicGamesLauncher.exe",

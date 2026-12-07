@@ -1,0 +1,189 @@
+'use strict';
+
+/* Polski messages. Keys are nested so `t('group.key')` resolves them. */
+window.LOCALES = window.LOCALES || {};
+window.LOCALES.pl = {
+  "common": {
+    "cancel": "Anuluj",
+    "done": "Gotowe",
+    "delete": "Usuń"
+  },
+  "page": {
+    "title": "Wybierz konto"
+  },
+  "bar": {
+    "save": "Zapisz bieżące konto",
+    "settings": "Ustawienia"
+  },
+  "toolbar": {
+    "search": "Szukaj kont"
+  },
+  "manage": {
+    "enter": "Zarządzaj kontami",
+    "exit": "Gotowe",
+    "title": "Zarządzanie kontami"
+  },
+  "session": {
+    "checking": "Sprawdzanie Launchera…",
+    "active": "Zalogowano jako {name}",
+    "unsaved": "Zalogowano jako {id}, jeszcze nie zapisano",
+    "out": "Launcher nie jest zalogowany",
+    "running": "Launcher działa",
+    "closed": "Launcher jest zamknięty",
+    "notFound": "Nie znaleziono Launchera",
+    "saveThis": "Zapisz to konto",
+    "refresh": "Zaktualizuj zapisaną sesję"
+  },
+  "tile": {
+    "switch": "Przełącz na {name}",
+    "more": "Więcej opcji",
+    "edit": "Edytuj {name}",
+    "used": "Użyto {when}",
+    "neverUsed": "Jeszcze nie używano",
+    "active": "Aktywne",
+    "legacy": "Zapisane z hasłem w starszej wersji. Zaloguj się na to konto i użyj „Zaktualizuj zapisaną sesję”.",
+    "legacyShort": "Zapisz ponownie",
+    "switchCue": "Przełącz",
+    "pinned": "Przypięte",
+    "add": "Dodaj konto",
+    "saveNamed": "Zapisz {name}"
+  },
+  "menu": {
+    "edit": "Edytuj profil",
+    "pin": "Przypnij na początku",
+    "unpin": "Odepnij",
+    "refresh": "Zaktualizuj zapisaną sesję"
+  },
+  "empty": {
+    "title": "Brak zapisanych kont",
+    "text": "Zaloguj się w Epic Games Launcherze, a potem zapisz konto tutaj. Powtórz to dla każdego konta, którego używasz.",
+    "step1": "Zaloguj się w Launcherze z zaznaczoną opcją „Zapamiętaj mnie”.",
+    "step2": "Wróć tutaj i zapisz konto. Profil dostanie nazwę z Twojej nazwy wyświetlanej w Epic.",
+    "step3": "Wyloguj się, zaloguj na kolejne konto i je też zapisz.",
+    "none": "Brak kont pasujących do „{q}”",
+    "clear": "Wyczyść wyszukiwanie"
+  },
+  "add": {
+    "title": "Dodaj konto"
+  },
+  "save": {
+    "name": "Nazwa profilu",
+    "busy": "Zamykanie Epic i zapisywanie profilu…",
+    "done": "Zapisano „{name}”",
+    "updated": "Zaktualizowano „{name}”",
+    "wrongAccount": "Launcher jest zalogowany na inne konto. Najpierw zaloguj się na „{name}”.",
+    "needSignIn": "Launcher nie jest zalogowany. Najpierw się zaloguj."
+  },
+  "name": {
+    "enter": "Wpisz nazwę.",
+    "taken": "Profil o tej nazwie już istnieje."
+  },
+  "switch": {
+    "busy": "Przełączanie na {name}…",
+    "busySub": "Zamykanie Launchera i przywracanie sesji.",
+    "done": "Przełączono na „{name}”"
+  },
+  "edit": {
+    "title": "Edytuj profil",
+    "picture": "Obraz",
+    "choose": "Wybierz obraz…",
+    "remove": "Usuń obraz",
+    "color": "Kolor",
+    "auto": "Auto",
+    "confirm": "Zapisz zmiany",
+    "done": "Zaktualizowano profil",
+    "imageError": "Nie można odczytać tego obrazu."
+  },
+  "game": {
+    "title": "Gra jest uruchomiona",
+    "text": "Z Launchera uruchomiono: {game}. Aby to zrobić, trzeba zamknąć Launcher. Zostawić grę uruchomioną czy zamknąć ją też?",
+    "keep": "Zostaw grę uruchomioną",
+    "close": "Zamknij też grę"
+  },
+  "delete": {
+    "title": "Usuń profil",
+    "text": "Usunąć „{name}”? Tej operacji nie można cofnąć.",
+    "done": "Usunięto „{name}”"
+  },
+  "pin": {
+    "on": "Przypięto „{name}”",
+    "off": "Odpięto „{name}”"
+  },
+  "settings": {
+    "title": "Ustawienia",
+    "back": "Wstecz",
+    "general": "Ogólne",
+    "launch": "Otwórz Epic Games Launcher po przełączeniu",
+    "launchText": "Uruchamia Launcher z już zalogowanym nowym kontem.",
+    "order": "Sortuj konta według",
+    "orderText": "Przypięte konta zawsze zostają na początku.",
+    "launcherSection": "Epic Games Launcher",
+    "status": {
+      "auto": "Znaleziono automatycznie",
+      "custom": "Używany jest wybrany plik",
+      "missing": "Nie znaleziono Launchera"
+    },
+    "notFound": "Nie znaleziono Launchera",
+    "missingHelp": "Wskaż plik EpicGamesLauncher.exe, aby aplikacja mogła go uruchomić.",
+    "choose": "Wybierz plik…",
+    "auto": "Użyj automatycznego",
+    "dataSection": "Twoje dane",
+    "dataTitle": "Zapisane konta",
+    "dataText": "Przechowywane tylko na tym komputerze i chronione przez Windows.",
+    "openData": "Otwórz folder",
+    "language": "Język",
+    "languageText": "Język interfejsu. Nazwy kont się nie zmieniają."
+  },
+  "sort": {
+    "used": "Ostatnio używane",
+    "name": "Nazwa",
+    "saved": "Ostatnio zapisane"
+  },
+  "rel": {
+    "now": "przed chwilą"
+  },
+  "app": {
+    "apiMissing": "To okno musi działać wewnątrz Epic Account Manager.",
+    "fatal": "Coś poszło nie tak: {msg}"
+  },
+  "lang": {
+    "en": "English",
+    "es": "Español",
+    "pl": "Polski"
+  },
+  "dialog": {
+    "pickLauncher": "Wybierz EpicGamesLauncher.exe",
+    "pickImage": "Wybierz obraz",
+    "imageFilter": "Obrazy"
+  },
+  "warn": {
+    "clear_failed": "Nie udało się zresetować: {items} (plik w użyciu?).",
+    "launch_failed": "Konto zostało przełączone, ale Launcher się nie uruchomił: {message}"
+  },
+  "errors": {
+    "busy": "Trwa inna operacja.",
+    "launcher_not_found": "Nie znaleziono Epic Games Launchera. Ustaw jego ścieżkę w Ustawieniach.",
+    "launcher_start_failed": "Nie udało się uruchomić Epic Games Launchera: {detail}",
+    "profile_not_found": "Profil nie istnieje.",
+    "profile_legacy_password": "Ten profil został zapisany z hasłem w starszej wersji. Zaloguj się na to konto i zapisz je ponownie.",
+    "profile_corrupted": "Uszkodzony profil.",
+    "no_epic_token": "Nie znaleziono tokenu Epic Games. Najpierw zaloguj się w Launcherze (z włączoną opcją „Zapamiętaj mnie”).",
+    "account_unidentified": "Nie udało się rozpoznać konta Epic. Zaloguj się ponownie, poczekaj, aż Launcher się załaduje, i spróbuj jeszcze raz.",
+    "account_mismatch": "Launcher jest zalogowany na inne konto Epic. Przełącz się na pasujące konto, zanim zaktualizujesz ten profil.",
+    "account_unverified": "Nie udało się ustalić, do jakiego konta Epic należy ten profil. Profil nie został zmieniony.",
+    "name_required": "Wpisz nazwę.",
+    "name_taken": "Profil o tej nazwie już istnieje.",
+    "image_invalid": "Nieprawidłowy obraz.",
+    "image_too_large": "Obraz jest za duży (maks. 15 MB).",
+    "image_type_unsupported": "Nieobsługiwany typ obrazu.",
+    "color_invalid": "Nieprawidłowy kolor.",
+    "session_too_large": "Folder sesji Epic jest za duży, aby zrobić jego migawkę.",
+    "dpapi_encrypt_failed": "Szyfrowanie Windows DPAPI nie powiodło się.",
+    "dpapi_decrypt_failed": "Nie można odszyfrować tego profilu (zapisał go inny użytkownik Windows lub inny komputer?).",
+    "credential_write_failed": "Nie udało się zapisać poświadczenia w Menedżerze poświadczeń systemu Windows.",
+    "credential_delete_failed": "Nie udało się usunąć starego poświadczenia z Menedżera poświadczeń systemu Windows.",
+    "game_running": "Działa gra uruchomiona przez Launcher: {detail}.",
+    "process_list_failed": "Nie udało się pobrać listy uruchomionych procesów, więc Launcher nie został zamknięty.",
+    "session_locked": "Pliki sesji Launchera są nadal używane ({detail}), więc nic nie zmieniono. Upewnij się, że Launcher jest całkowicie zamknięty, i spróbuj ponownie."
+  }
+};

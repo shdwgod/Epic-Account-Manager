@@ -53,7 +53,7 @@ const prefs = (() => {
   const defaults = { sort: 'used', locale: '' };
   let data = { ...defaults };
   try { data = { ...defaults, ...JSON.parse(localStorage.getItem('eam.prefs') || '{}') }; } catch { /* ignore */ }
-  const system = (navigator.language || '').toLowerCase().startsWith('es') ? 'es' : 'en';
+  const system = (navigator.language || '').toLowerCase().split('-')[0];
   const locale = I18N.locales.includes(data.locale) ? data.locale : (I18N.locales.includes(system) ? system : I18N.getDefaultLocale());
   return {
     sort: ['used', 'name', 'saved'].includes(data.sort) ? data.sort : defaults.sort,
