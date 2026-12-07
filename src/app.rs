@@ -11,8 +11,7 @@ use crate::store::Store;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 
 const MAX_IMAGE_BYTES: u64 = 15 * 1024 * 1024;
 const MAX_AVATAR_LEN: usize = 500_000;
@@ -23,14 +22,10 @@ const LEGACY_PASSWORD_PROFILE: &str =
 pub struct App {
     platform: Arc<dyn Platform>,
     store: Store,
-    busy: AtomicBool,
-}
-
-struct BusyGuard<'a>(&'a AtomicBool);
-impl Drop for BusyGuard<'_> {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
-    }
+    /// Held by every command that changes `accounts.json`. Each of them reads the file, changes
+    /// it and writes it back, so two at once would lose one of the changes (a rename made while
+    /// a switch is closing the Launcher, for instance).
+    ops: Mutex<()>,
 }
 
 fn arg_str<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -63,14 +58,22 @@ impl App {
     pub fn new(platform: Arc<dyn Platform>) -> Self {
         let store = Store::new(platform.data_dir());
         migrate_legacy_data(&*platform, &store);
-        App { platform, store, busy: AtomicBool::new(false) }
+        App { platform, store, ops: Mutex::new(()) }
     }
 
-    fn lock(&self) -> Result<BusyGuard<'_>> {
-        self.busy
-            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .map_err(|_| Error::app("busy", "Another operation is in progress."))?;
-        Ok(BusyGuard(&self.busy))
+    /// For `save` and `switch`, which can take seconds: refuse instead of queueing up behind them.
+    fn lock(&self) -> Result<MutexGuard<'_, ()>> {
+        match self.ops.try_lock() {
+            Ok(guard) => Ok(guard),
+            Err(TryLockError::Poisoned(poisoned)) => Ok(poisoned.into_inner()),
+            Err(TryLockError::WouldBlock) => Err(Error::app("busy", "Another operation is in progress.")),
+        }
+    }
+
+    /// For the quick commands (rename, remove, settings, ...): wait for a running `save` or
+    /// `switch` to finish rather than writing over its result, or having it write over theirs.
+    fn wait_lock(&self) -> MutexGuard<'_, ()> {
+        self.ops.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Run one command by name. Never panics on bad input; always returns an envelope.
@@ -90,11 +93,16 @@ impl App {
                 let _g = self.lock()?;
                 self.switch(arg)
             }
-            "rename" => self.rename(arg),
-            "remove" => self.remove(arg),
-            "settings" => self.settings(arg),
-            "setAvatar" => self.set_avatar(arg),
-            "setMeta" => self.set_meta(arg),
+            "rename" | "remove" | "settings" | "setAvatar" | "setMeta" => {
+                let _g = self.wait_lock();
+                match cmd {
+                    "rename" => self.rename(arg),
+                    "remove" => self.remove(arg),
+                    "settings" => self.settings(arg),
+                    "setAvatar" => self.set_avatar(arg),
+                    _ => self.set_meta(arg),
+                }
+            }
             "launch" => {
                 self.start_epic(&self.store.load()?)?;
                 Ok(json!(true))
@@ -312,8 +320,22 @@ impl App {
         let opened = self.open_profile(&prof)?;
         let files = opened.files.unwrap_or_default();
 
+        let was_running = self.platform.epic_running();
         launcher::close(&*self.platform, game_choice(arg))?;
         let failed = snapshot::clear_session(&self.platform.epic_data_dir(), self.store.dir());
+        if snapshot::auth_left_behind(&failed) {
+            // The old session is still in place, so writing the new one on top of it would mix the
+            // two. Nothing has been written yet: stop here and give the user their Launcher back.
+            if was_running {
+                let _ = self.start_epic(&db);
+            }
+            let detail = failed.join(", ");
+            return Err(Error::app_detail(
+                "session_locked",
+                format!("The Launcher's session files are still in use ({detail}), so nothing was changed. Make sure the Launcher is closed completely and try again."),
+                detail,
+            ));
+        }
         self.platform.write_token(prof.credential_username.as_deref().unwrap_or("credentials"), &opened.cred)?;
         snapshot::restore(&self.platform.epic_data_dir(), &files)?;
 
@@ -370,7 +392,9 @@ impl App {
     fn remove(&self, arg: &Value) -> Result<Value> {
         let name = arg_str(arg, "name");
         let mut db = self.store.load()?;
-        db.accounts.remove(name);
+        if db.accounts.remove(name).is_none() {
+            return Err(Error::app("profile_not_found", "Profile does not exist."));
+        }
         if db.settings.active_profile.as_deref() == Some(name) {
             db.settings.active_profile = None;
         }
@@ -427,6 +451,7 @@ impl App {
 
     /// The user picked (or cancelled) `EpicGamesLauncher.exe` in the Browse dialog.
     pub fn apply_browse(&self, picked: Option<PathBuf>) -> Value {
+        let _g = self.wait_lock();
         envelope((|| {
             let Some(path) = picked else { return Ok(Value::Null) };
             let mut db = self.store.load()?;

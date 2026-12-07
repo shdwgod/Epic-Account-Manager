@@ -181,11 +181,33 @@ fn retry_transient(
 /// Move a folder by renaming it, retrying while Windows may still hold it. If it cannot be
 /// renamed (another volume, a lock that does not go away) it is copied and the original removed.
 fn move_dir(src: &Path, target: &Path, retry_for: Duration) -> std::io::Result<()> {
+    move_dir_with(src, target, retry_for, &|dir| fs::remove_dir_all(dir))
+}
+
+/// [`move_dir`] with the removal of the original passed in, so a failing removal can be tested.
+fn move_dir_with(
+    src: &Path,
+    target: &Path,
+    retry_for: Duration,
+    remove: &dyn Fn(&Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
     if retry_transient(retry_for, MOVE_RETRY_STEP, || fs::rename(src, target)).is_ok() {
         return Ok(());
     }
     copy_dir(src, target)?;
-    fs::remove_dir_all(src)
+    if let Err(error) = remove(src) {
+        // Part of the original may be gone by now. Put it back from the copy, so that a move that
+        // failed leaves the folder as it was.
+        let _ = copy_dir(target, src);
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// Did clearing the session leave the Launcher's `auth` folder behind? Then the old session is
+/// still in place and a new one must not be written on top of it.
+pub fn auth_left_behind(failed: &[String]) -> bool {
+    failed.iter().any(|item| item == "auth")
 }
 
 /// Move the launcher's current session folders into `<data_dir>/backup/<utc-stamp>`
@@ -374,6 +396,33 @@ mod tests {
         assert!(!root.path().join("from").exists(), "the original is removed after the copy");
         assert_eq!(fs::read_to_string(root.path().join("to/a.dat")).unwrap(), "A");
         assert_eq!(fs::read_to_string(root.path().join("to/keep.dat")).unwrap(), "K");
+    }
+
+    #[test]
+    fn a_move_that_cannot_finish_leaves_the_folder_whole() {
+        let root = tempfile::tempdir().unwrap();
+        let from = root.path().join("from");
+        write(&from.join("a.dat"), "A");
+        write(&from.join("sub/b.dat"), "B");
+        write(&root.path().join("to/keep.dat"), "K"); // a non-empty target: straight to copy-and-delete
+
+        // The removal gets as far as deleting one file, then a lock stops it.
+        let result = move_dir_with(&from, &root.path().join("to"), Duration::from_secs(5), &|dir| {
+            fs::remove_file(dir.join("a.dat"))?;
+            Err(io_error(std::io::ErrorKind::PermissionDenied))
+        });
+
+        assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(fs::read_to_string(from.join("a.dat")).unwrap(), "A", "the file that was already deleted is back");
+        assert_eq!(fs::read_to_string(from.join("sub/b.dat")).unwrap(), "B");
+    }
+
+    #[test]
+    fn auth_left_behind_only_counts_the_auth_folder() {
+        assert!(auth_left_behind(&["auth".to_string()]));
+        assert!(auth_left_behind(&["EBWebView".to_string(), "auth".to_string()]));
+        assert!(!auth_left_behind(&["EBWebView".to_string()]));
+        assert!(!auth_left_behind(&[]));
     }
 
     #[test]
