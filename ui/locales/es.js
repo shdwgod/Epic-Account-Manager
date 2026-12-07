@@ -92,7 +92,7 @@ window.LOCALES.es = {
     "title": "Hay un juego en ejecución",
     "text": "{game} se abrió desde el Launcher. Hay que cerrar el Launcher para continuar. ¿Dejar el juego abierto o cerrarlo también?",
     "keep": "Dejar el juego abierto",
-    "close": "Cerrar también el juego"
+    "close": "Cerrar juego"
   },
   "delete": {
     "title": "Eliminar perfil",
