@@ -65,7 +65,7 @@ node ui-dev/check-locales.mjs   # every language has the same texts and every er
 
 ## How it works
 
-The Launcher keeps you signed in with a Windows Credential Manager entry plus session files in `%LOCALAPPDATA%\com.epicgames.eglv2\auth`. Saving takes an encrypted snapshot of both. Switching closes the Launcher and its own helper processes (its WebView2), backs up the current session, restores the chosen snapshot and (optionally) starts the Launcher again. The process list is read first: the Launcher is closed on its own, never together with the games it started, which are children of its process. If one is running, the app asks before it closes anything and you pick *Leave the game running*, *Close the game too* or *Cancel*.
+The Launcher keeps you signed in with a Windows Credential Manager entry plus session files in `%LOCALAPPDATA%\com.epicgames.eglv2\auth`. Saving takes an encrypted snapshot of both. Launcher 0.127 and later can skip the Credential Manager entry: when the session is too long for it, the Launcher seals the session in `auth.json` instead. Such an account is saved from the session files alone, and switching to it removes the credential of the account you leave. Switching closes the Launcher and its own helper processes (its WebView2), backs up the current session, restores the chosen snapshot and (optionally) starts the Launcher again. The process list is read first: the Launcher is closed on its own, never together with the games it started, which are children of its process. If one is running, the app asks before it closes anything and you pick *Leave the game running*, *Close the game too* or *Cancel*.
 
 Data lives in `%LOCALAPPDATA%\EpicAccountManager`: `accounts.json`, the last 3 session backups and the WebView2 cache.
 

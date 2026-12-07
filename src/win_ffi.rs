@@ -7,9 +7,9 @@ use crate::error::{Error, Result};
 use crate::model::Token;
 use crate::platform::ProcessInfo;
 use std::ptr::{null, null_mut};
-use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, LocalFree, ERROR_ALREADY_EXISTS, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, LocalFree, ERROR_ALREADY_EXISTS, ERROR_NOT_FOUND, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Security::Credentials::{
-    CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
+    CredDeleteW, CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
 };
 use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPT_INTEGER_BLOB};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
@@ -100,6 +100,17 @@ pub fn write_credential(target: &str, username: &str, blob: &[u8]) -> Result<()>
         cred.Persist = CRED_PERSIST_LOCAL_MACHINE;
         if CredWriteW(&cred, 0) == 0 {
             return Err(Error::app("credential_write_failed", "Could not write the credential to Windows Credential Manager."));
+        }
+        Ok(())
+    }
+}
+
+/// Delete a generic credential. One that does not exist is already what the caller wants.
+pub fn delete_credential(target: &str) -> Result<()> {
+    unsafe {
+        let name = wide(target);
+        if CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) == 0 && GetLastError() != ERROR_NOT_FOUND {
+            return Err(Error::app("credential_delete_failed", "Could not remove the old credential from Windows Credential Manager."));
         }
         Ok(())
     }

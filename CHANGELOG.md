@@ -5,6 +5,9 @@
 ### Security
 - Updated `wry` to 0.58 and `tao` to 0.38. This moves the Linux-only `gtk`/`glib` dependencies off the vulnerable `glib` 0.18 (GHSA-wrw7-89jp-8q8g, fixed in 0.20); the lock file now has `glib` 0.22. The Windows build never compiled that code.
 
+### Fixed
+- **Epic Games Launcher 0.127 and later.** When a session is too long for one Windows Credential Manager entry, the Launcher seals it in `auth.json` (`prod.encrypted_tokens.data`) and there is no credential at all. Saving failed with "No Epic Games token found" and no account could be saved or switched. An account is now saved when it has the credential, the sealed token, or both. Switching to an account without a credential deletes the credential left by the previous one, so it cannot be used by mistake. The sealed token is never decrypted. A profile saved this way is refused by older builds of this app instead of being half-restored. (Same problem as TcNo-Acc-Switcher#574 / #576.)
+
 ### Changed
 - **No more passwords.** Profiles are protected by Windows DPAPI only; the password option, strength meter and the "Require a password" setting are gone. Profiles saved with a password by an older version can no longer be opened: sign in to the account and use *Update saved session* once.
 - **Saving is one click.** The save dialog is gone; a new profile is named after the account's Epic display name, read from the Launcher's `auth.json` (`prod.account_info.display_name`). A duplicate name gets a ` (2)` suffix, and without `auth.json` the account id is used. Re-saving the same account refreshes its existing profile and keeps a name you chose.

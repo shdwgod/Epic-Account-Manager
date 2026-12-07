@@ -60,6 +60,10 @@ impl Platform for WinPlatform {
         win_ffi::write_credential(EPIC_TARGET, username, &unhex(blob_hex)?)
     }
 
+    fn delete_token(&self) -> Result<()> {
+        win_ffi::delete_credential(EPIC_TARGET)
+    }
+
     fn epic_running(&self) -> bool {
         run("tasklist", &["/FI", "IMAGENAME eq EpicGamesLauncher.exe", "/NH"])
             .to_lowercase()

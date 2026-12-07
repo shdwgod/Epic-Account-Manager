@@ -98,6 +98,21 @@ impl Fake {
         }
     }
 
+    /// Launcher 0.127+ with a session too long for Credential Manager: no credential, the
+    /// session sits sealed in `auth/auth.json`.
+    fn sign_in_sealed(&self, user: &str, display: &str, session_marker: &str) {
+        *self.token.lock().unwrap() = None;
+        let auth = self.epic_data_dir().join("auth");
+        let _ = fs::remove_dir_all(&auth);
+        fs::create_dir_all(&auth).unwrap();
+        fs::write(auth.join("session.dat"), session_marker).unwrap();
+        let json = json!({ "prod": {
+            "account_info": { "email": user, "display_name": display, "country": "PL" },
+            "encrypted_tokens": { "scheme": "dpapi", "data": format!("sealed-{session_marker}") },
+        } });
+        fs::write(auth.join("auth.json"), json.to_string()).unwrap();
+    }
+
     fn sign_out(&self) {
         *self.token.lock().unwrap() = None;
         let _ = fs::remove_dir_all(self.epic_data_dir().join("auth"));
@@ -123,6 +138,10 @@ impl Platform for Fake {
     }
     fn write_token(&self, username: &str, blob_hex: &str) -> Result<()> {
         *self.token.lock().unwrap() = Some(Token { username: username.into(), blob_hex: blob_hex.into() });
+        Ok(())
+    }
+    fn delete_token(&self) -> Result<()> {
+        *self.token.lock().unwrap() = None;
         Ok(())
     }
     fn epic_running(&self) -> bool {
@@ -247,6 +266,62 @@ fn save_without_launcher_token_fails_cleanly() {
     let (code, msg) = err_kind(save(&app));
     assert_eq!(code, "no_epic_token");
     assert!(msg.starts_with("No Epic Games token found."), "{msg}");
+}
+
+#[test]
+fn account_with_a_sealed_session_is_saved_without_a_credential() {
+    let (_d, fake, app) = setup();
+    fake.sign_in_sealed("alice@x", "Alice", "A");
+    assert!(fake.read_token().is_none());
+
+    let st = ok(save(&app));
+    assert_eq!(names(&st), vec!["Alice"]);
+    assert_eq!(profile(&st, "Alice")["username"], json!("alice@x"));
+    assert_eq!(profile(&st, "Alice")["legacy"], json!(false));
+    assert_eq!(fake.read_token().map(|t| t.blob_hex), None, "saving does not invent a credential");
+
+    // Credential-less launcher folders that have no sealed token are still not a session.
+    fake.sign_in("bob@x", Some("Bob"), "b2b2", "B");
+    fake.sign_out();
+    let (code, _) = err_kind(save(&app));
+    assert_eq!(code, "no_epic_token");
+}
+
+#[test]
+fn switching_between_a_credential_account_and_a_sealed_one_leaves_no_stale_credential() {
+    let (_d, fake, app) = setup();
+    fake.sign_in("alice@x", Some("Alice"), "a1a1", "A");
+    ok(save(&app));
+    fake.sign_in_sealed("bob@x", "Bob", "B");
+    ok(save(&app));
+
+    // Alice has a credential, Bob has none: switching to Bob must remove Alice's.
+    fake.sign_in("alice@x", Some("Alice"), "a1a1", "A");
+    ok(switch(&app, "Bob"));
+    assert!(fake.read_token().is_none(), "Alice's credential must not survive");
+    assert_eq!(fake.session(), "B");
+    assert!(snapshot::has_sealed_token(&fake.epic_data_dir()));
+
+    // And back: Alice's credential and session return.
+    ok(switch(&app, "Alice"));
+    assert_eq!(fake.read_token().unwrap().blob_hex, "a1a1");
+    assert_eq!(fake.session(), "A");
+}
+
+#[test]
+fn two_sealed_accounts_switch_both_ways() {
+    let (_d, fake, app) = setup();
+    fake.sign_in_sealed("alice@x", "Alice", "A");
+    ok(save(&app));
+    fake.sign_in_sealed("bob@x", "Bob", "B");
+    ok(save(&app));
+
+    ok(switch(&app, "Alice"));
+    assert_eq!(fake.session(), "A");
+    assert!(fake.read_token().is_none());
+    ok(switch(&app, "Bob"));
+    assert_eq!(fake.session(), "B");
+    assert!(fake.read_token().is_none());
 }
 
 #[test]
@@ -376,7 +451,7 @@ fn legacy_profiles_with_generic_credential_username_keep_their_identity() {
     let (_d, fake, app) = setup();
     fake.sign_in("player@example.com", Some("Player"), "a1a1", "SESSION-PLAYER");
     let p: &dyn Protector = &*fake;
-    let snapshot = snapshot::capture(&fake.epic_data_dir(), "a1a1").unwrap();
+    let snapshot = snapshot::capture(&fake.epic_data_dir(), Some("a1a1")).unwrap();
     let enc = crypto::encrypt_open(p, &snapshot).unwrap();
     fs::create_dir_all(fake.data_dir()).unwrap();
     fs::write(
