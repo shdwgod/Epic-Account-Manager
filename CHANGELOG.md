@@ -5,6 +5,9 @@
 ### Security
 - Updated `wry` to 0.58 and `tao` to 0.38. This moves the Linux-only `gtk`/`glib` dependencies off the vulnerable `glib` 0.18 (GHSA-wrw7-89jp-8q8g, fixed in 0.20); the lock file now has `glib` 0.22. The Windows build never compiled that code.
 
+### Added
+- **Polish** (`pl`) interface language. The language list in Settings is built from the catalogs in `ui/locales/`, and the first start now picks the system language whenever a catalog exists for it (it used to know only Spanish).
+
 ### Changed
 - **No more passwords.** Profiles are protected by Windows DPAPI only; the password option, strength meter and the "Require a password" setting are gone. Profiles saved with a password by an older version can no longer be opened: sign in to the account and use *Update saved session* once.
 - **Saving is one click.** The save dialog is gone; a new profile is named after the account's Epic display name, read from the Launcher's `auth.json` (`prod.account_info.display_name`). A duplicate name gets a ` (2)` suffix, and without `auth.json` the account id is used. Re-saving the same account refreshes its existing profile and keeps a name you chose.
