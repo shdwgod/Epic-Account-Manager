@@ -54,15 +54,12 @@ pub struct Db {
     pub settings: Settings,
 }
 
-/// Decrypted profile payload. v3/v4 carry a session snapshot (`files`);
-/// v1/v2 only hold the credential and are flagged `legacy`.
+/// Decrypted profile payload: the credential blob plus the session snapshot (`files`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Opened {
     pub cred: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<BTreeMap<String, String>>,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub legacy: bool,
 }
 
 /// What the Windows Credential Manager entry holds. Its UserName field is a credential label,

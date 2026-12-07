@@ -142,7 +142,7 @@ fn handle_ipc(req: Request<String>, app: &Arc<App>, proxy: &EventLoopProxy<UserE
 
     let app = Arc::clone(app);
     let proxy = proxy.clone();
-    // Commands can block for seconds (scrypt, closing the launcher, native dialogs),
+    // Commands can block for seconds (closing the launcher, native dialogs),
     // so they never run on the UI thread.
     std::thread::spawn(move || {
         let reply = match cmd.as_str() {
