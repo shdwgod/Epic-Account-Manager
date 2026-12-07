@@ -16,6 +16,11 @@
 - Buttons are pills, the main action is white, and the UI dev mock data uses English names only.
 - **Settings is now a page** instead of a pop-up: big rows, the whole "Open Launcher after switching" row toggles, and the Launcher path is shown in full with a clear status (found automatically / your own file / not found). `Esc` or **Back** returns to the accounts.
 
+### Fixed
+- **Switching no longer closes a running game.** The Launcher used to be closed by image name, which also took down anything that depends on it. The app now lists the running processes first and closes the Launcher (without its process tree), its own WebView2 helpers (with theirs) and nothing else. Another app's `msedgewebview2.exe` is never touched, and neither is a game.
+- **A game that is running is asked about**, before anything is closed: *Leave the game running*, *Close the game too* or *Cancel*. This applies to switching and to saving, and the UI dev server can pretend a game is running with `?game`. The backend answers `game_running` until `save` / `switch` get `game: "keep"` or `game: "close"`. If the process list cannot be read the command fails with `process_list_failed` and nothing is changed.
+- Moving the session folders into the backup is retried for up to 5 seconds while Windows may still hold them (the Launcher's WebView2 keeps `EBWebView` locked for a moment), instead of giving up after the first failed rename. Errors that waiting cannot fix go straight to the copy-and-delete fallback.
+
 ### Removed
 - The `setLock` command and the `password` argument of `save` / `switch`.
 - **All the password code**: the scrypt / HMAC / SHA-256 encryption layer (`ETM2` and the v1 XOR format), the `wrong_password` error and its texts, and the `scrypt`, `hmac`, `sha2` and `getrandom` dependencies (15 fewer crates in `Cargo.lock`, a smaller exe, no half-second key derivation). Only the DPAPI-only `ETM0` format (profile version 4) is read and written. Password-free profiles of the Electron version keep opening, which the Node compatibility test still checks.

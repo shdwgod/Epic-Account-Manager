@@ -3,6 +3,16 @@ use crate::error::Result;
 use crate::model::Token;
 use std::path::{Path, PathBuf};
 
+/// One running process, as the OS lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProcessInfo {
+    pub pid: u32,
+    /// The process that started this one (it may have exited since).
+    pub parent: u32,
+    /// Executable file name, for example `EpicGamesLauncher.exe`.
+    pub name: String,
+}
+
 /// Everything the core logic needs from the operating system. The Windows
 /// implementation lives in `winplat`; tests use an in-memory fake.
 pub trait Platform: Protector + Send + Sync {
@@ -11,8 +21,12 @@ pub trait Platform: Protector + Send + Sync {
     fn write_token(&self, username: &str, blob_hex: &str) -> Result<()>;
 
     fn epic_running(&self) -> bool;
-    /// Force-close the launcher and wait (bounded) until it is gone.
-    fn kill_epic(&self);
+    /// Snapshot of every running process; the core decides from it what to close.
+    fn processes(&self) -> Result<Vec<ProcessInfo>>;
+    /// Force-close one process; with `tree` also everything it started.
+    fn kill_process(&self, pid: u32, tree: bool);
+    /// Wait (bounded) until the launcher is gone and the OS has let go of its files.
+    fn wait_launcher_exit(&self);
     fn start_epic(&self, exe: &Path) -> Result<()>;
     /// Auto-detect `EpicGamesLauncher.exe` in the usual install locations.
     fn find_epic_exe(&self) -> Option<PathBuf>;

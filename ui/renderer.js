@@ -465,15 +465,39 @@ async function refreshStatus() {
 }
 
 /* ----------------------------------------------------------------- actions */
+/* Only the Launcher is closed for a switch or a save. When it has started a game, the backend refuses
+   with `game_running` before it closes anything; the user decides here and the call is made again with
+   `game` set to 'keep' or 'close'. Resolves to the final reply, or null when the user cancelled. */
+function askAboutGame(game) {
+  return openDialog({
+    title: t('game.title'),
+    hint: t('game.text', { game }),
+    confirm: t('game.keep'),
+    extra: h('button', { type: 'button', class: 'btn ghost danger-text', onclick: () => openDialogCtl?.close('close') }, t('game.close')),
+    onSubmit: () => 'keep',
+  });
+}
+
+async function closingLauncher(run, title, sub = '', profile = null) {
+  let game;
+  for (;;) {
+    setBusy(true, title, sub, profile);
+    const res = await rpc(run(game));
+    setBusy(false);
+    if (res.ok || res.error?.code !== 'game_running' || game) return res;
+    game = await askAboutGame(res.error.detail || '');
+    if (!game) return null;
+  }
+}
+
 /* Saving needs no dialog: the profile is named after the Epic display name, and
    `existing` refreshes a profile that is already saved. */
 async function doSave(existing = null) {
   if (busy || openDialogCtl || !session) return;
   if (!session.username) { toast(t('save.needSignIn'), 'err'); return; }
   const target = existing || state.profiles.find((p) => p.username === session.username) || null;
-  setBusy(true, t('save.busy'));
-  const res = await rpc(window.api.save(target?.name));
-  setBusy(false);
+  const res = await closingLauncher((game) => window.api.save(target?.name, game), t('save.busy'));
+  if (!res) return;
   if (!res.ok) { toast(errorText(res.error), 'err'); return; }
   applyState(res.data);
   toast(t(target ? 'save.updated' : 'save.done', { name: res.data.saved }));
@@ -490,9 +514,8 @@ function afterSwitch(p, data) {
 
 async function doSwitch(p) {
   if (busy || openDialogCtl) return;
-  setBusy(true, t('switch.busy', { name: p.name }), t('switch.busySub'), p);
-  const res = await rpc(window.api.switchTo(p.name));
-  setBusy(false);
+  const res = await closingLauncher((game) => window.api.switchTo(p.name, game), t('switch.busy', { name: p.name }), t('switch.busySub'), p);
+  if (!res) return;
   if (!res.ok) { toast(errorText(res.error), 'err'); return; }
   afterSwitch(p, res.data);
 }

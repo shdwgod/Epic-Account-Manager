@@ -94,6 +94,12 @@ window.LOCALES.en = {
     "done": "Profile updated",
     "imageError": "Could not read this image."
   },
+  "game": {
+    "title": "A game is running",
+    "text": "{game} was started from the Launcher. The Launcher has to be closed for this. Leave the game running, or close it too?",
+    "keep": "Leave the game running",
+    "close": "Close the game too"
+  },
   "delete": {
     "title": "Delete profile",
     "text": "Delete “{name}”? This cannot be undone.",
@@ -173,6 +179,8 @@ window.LOCALES.en = {
     "session_too_large": "Epic session folder is too large to snapshot.",
     "dpapi_encrypt_failed": "Windows DPAPI encryption failed.",
     "dpapi_decrypt_failed": "Cannot decrypt this profile (saved by a different Windows user or PC?).",
-    "credential_write_failed": "Could not write the credential to Windows Credential Manager."
+    "credential_write_failed": "Could not write the credential to Windows Credential Manager.",
+    "game_running": "A game started by the Launcher is running: {detail}.",
+    "process_list_failed": "Could not list the running processes, so the Launcher was not closed."
 }
 };

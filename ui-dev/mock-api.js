@@ -1,5 +1,6 @@
 /* Fake `window.api` so the UI can be developed in a normal browser (no Rust, no Windows).
-   Options via URL: ?empty  ?signedout  ?unsaved  ?many ?nolauncher  (the "Smurf" profile plays an old password-protected one) */
+   Options via URL: ?empty  ?signedout  ?unsaved  ?many ?nolauncher ?game  (the "Smurf" profile plays an old password-protected one;
+   ?game pretends a game started by the Launcher is running, so switching and saving ask what to do with it) */
 (() => {
   const q = new URLSearchParams(location.search);
   const ago = (min) => { const d = new Date(Date.now() - min * 60000); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
@@ -18,10 +19,19 @@
   const ok = (data) => new Promise((r) => setTimeout(() => r({ ok: true, data }), 150));
   const fail = (error) => new Promise((r) => setTimeout(() => r({ ok: false, error }), 150));
   const find = (n) => profiles.find((p) => p.name === n);
+  // What the core answers while a game is open and the user has not chosen yet (`game` is 'keep' or 'close').
+  let gameOpen = q.has('game');
+  const askGame = (game) => {
+    if (!gameOpen || !running) return null;
+    if (game === 'close') gameOpen = false;
+    return game ? null : { code: 'game_running', message: 'A game started by the Launcher is running: FortniteLauncher.exe.', detail: 'FortniteLauncher.exe' };
+  };
   window.api = {
     state: () => ok(snap()),
     status: () => { const username = q.has('signedout') ? null : q.has('unsaved') ? 'ffffffffffff00000000' : (find(active)?.username ?? null); return ok({ username, displayName: username ? (q.has('unsaved') ? 'shdwlol' : active) : null, activeProfile: active, epicRunning: running }); },
-    save: (name) => {
+    save: (name, game) => {
+      const asked = askGame(game);
+      if (asked) return fail(asked);
       // The real core names a new profile after the display name from auth.json.
       const cur = q.has('unsaved') ? { username: 'ffffffffffff00000000' } : active && find(active);
       const ex = name ? find(name) : profiles.find((p) => p.username === cur?.username);
@@ -32,7 +42,7 @@
       active = saved;
       return ok({ ...snap(), saved });
     },
-    switchTo: (name) => { const p = find(name); if (!p) return fail('Profile does not exist.'); if (p.legacy) return fail('This profile was saved with a password by an older version. Sign in to that account and save it again.'); p.lastUsed = ago(0); active = name; running = settings.launchAfterSwitch; return new Promise((r) => setTimeout(() => r({ ok: true, data: snap() }), 1200)); },
+    switchTo: (name, game) => { const p = find(name); if (!p) return fail('Profile does not exist.'); if (p.legacy) return fail('This profile was saved with a password by an older version. Sign in to that account and save it again.'); const asked = askGame(game); if (asked) return fail(asked); p.lastUsed = ago(0); active = name; running = settings.launchAfterSwitch; return new Promise((r) => setTimeout(() => r({ ok: true, data: snap() }), 1200)); },
     rename: (o, n) => { const p = find(o); if (!p) return fail('Profile does not exist.'); if (find(n)) return fail('A profile with this name already exists.'); p.name = n; if (active === o) active = n; return ok(snap()); },
     remove: (name) => { profiles = profiles.filter((p) => p.name !== name); if (active === name) active = null; return ok(snap()); },
     settings: (patch) => { Object.assign(settings, patch); if (patch.epicPath === '') settings.resolvedEpicPath = 'C:\\Program Files (x86)\\Epic Games\\Launcher\\Portal\\Binaries\\Win32\\EpicGamesLauncher.exe'; return ok(snap()); },
