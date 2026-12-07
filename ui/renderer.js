@@ -353,7 +353,7 @@ function renderTile(p, index, animate) {
   const art = h('span', { class: 'tile-art' },
     p.avatar ? h('img', { src: p.avatar, alt: '' }) : h('span', { class: 'tile-initial' }, p.name.trim().charAt(0) || '?'),
     h('span', { class: 'tile-sheen' }),
-    active ? h('span', { class: 'tile-badge' }, h('span', { class: 'dot' }), t('tile.active')) : h('span', { class: 'tile-switch' }, icon('swap'), t('tile.switchCue')),
+    active ? h('span', { class: 'tile-badge' }, h('span', { class: 'dot' }), t('tile.active')) : h('span', { class: 'tile-switch' }, icon('swap'), t('tile.switchCue')));
   art.addEventListener('pointermove', (e) => {
     const r = art.getBoundingClientRect();
     art.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
