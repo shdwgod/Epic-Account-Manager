@@ -92,7 +92,7 @@ window.LOCALES.en = {
     "title": "A game is running",
     "text": "{game} was started from the Launcher. The Launcher has to be closed for this. Leave the game running, or close it too?",
     "keep": "Leave the game running",
-    "close": "Close the game too"
+    "close": "Close Game"
   },
   "delete": {
     "title": "Delete profile",
