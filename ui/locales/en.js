@@ -173,7 +173,6 @@ window.LOCALES.en = {
     "session_too_large": "Epic session folder is too large to snapshot.",
     "dpapi_encrypt_failed": "Windows DPAPI encryption failed.",
     "dpapi_decrypt_failed": "Cannot decrypt this profile (saved by a different Windows user or PC?).",
-    "credential_write_failed": "Could not write the credential to Windows Credential Manager.",
-    "wrong_password": "Wrong password."
+    "credential_write_failed": "Could not write the credential to Windows Credential Manager."
 }
 };

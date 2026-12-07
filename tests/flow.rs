@@ -354,13 +354,12 @@ fn profiles_saved_with_a_password_must_be_saved_again() {
     let (_d, fake, app) = setup();
     fake.sign_in("bob@x", Some("Bob"), "b2b2", "SESSION-BOB");
 
-    // A v3 profile as written by an older version.
-    let p: &dyn Protector = &*fake;
-    let enc = crypto::encrypt_token(p, r#"{"cred":"a1a1","files":{}}"#, "old-pw").unwrap();
+    // A v3 profile as written by an older version. Its contents are never read: the version
+    // alone is enough to refuse it.
     fs::create_dir_all(fake.data_dir()).unwrap();
     fs::write(
         fake.data_dir().join("accounts.json"),
-        json!({ "accounts": { "Old": { "v": 3, "username": "old@x", "token_encrypted": enc } }, "settings": { "require_password": true } }).to_string(),
+        json!({ "accounts": { "Old": { "v": 3, "username": "old@x", "token_encrypted": "00ff" } }, "settings": { "require_password": true } }).to_string(),
     )
     .unwrap();
 
@@ -378,6 +377,37 @@ fn profiles_saved_with_a_password_must_be_saved_again() {
     fake.sign_in("old@x", Some("Old"), "a1a1", "SESSION-OLD");
     let st = ok(save_as(&app, "Old"));
     assert_eq!(profile(&st, "Old")["legacy"], json!(false));
+    ok(switch(&app, "Old"));
+    assert_eq!(fake.session(), "SESSION-OLD");
+}
+
+#[test]
+fn saving_the_account_again_replaces_an_old_profile_in_place() {
+    let (_d, fake, app) = setup();
+    fake.sign_in("old@x", Some("Some Other Name"), "a1a1", "SESSION-OLD");
+
+    // An old password-protected profile that the user customised.
+    fs::create_dir_all(fake.data_dir()).unwrap();
+    fs::write(
+        fake.data_dir().join("accounts.json"),
+        json!({
+            "accounts": { "Old": { "v": 3, "username": "old@x", "token_encrypted": "00ff", "pinned": true, "hue": 40, "avatar": "data:image/png;base64,iVBORw0KGgo=" } },
+            "settings": {}
+        }).to_string(),
+    )
+    .unwrap();
+    assert_eq!(profile(&ok(app.call("state", &json!({}))), "Old")["legacy"], json!(true));
+
+    // No name given: the account is recognised by its email and the profile is replaced, not duplicated.
+    let st = ok(save(&app));
+    assert_eq!(names(&st), vec!["Old"], "no second profile next to the old one");
+    let old = profile(&st, "Old");
+    assert_eq!(old["legacy"], json!(false));
+    assert_eq!(old["pinned"], json!(true), "pin is kept");
+    assert_eq!(old["hue"], json!(40), "colour is kept");
+    assert_eq!(old["avatar"], json!("data:image/png;base64,iVBORw0KGgo="), "picture is kept");
+
+    fake.sign_in("bob@x", Some("Bob"), "b2b2", "SESSION-BOB");
     ok(switch(&app, "Old"));
     assert_eq!(fake.session(), "SESSION-OLD");
 }

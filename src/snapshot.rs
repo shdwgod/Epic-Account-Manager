@@ -63,7 +63,7 @@ pub fn capture(epic_data: &Path, cred_hex: &str) -> Result<String> {
             files.insert(rel_key(epic_data, &f), STANDARD.encode(buf));
         }
     }
-    Ok(serde_json::to_string(&Opened { cred: cred_hex.to_string(), files: Some(files), legacy: false })?)
+    Ok(serde_json::to_string(&Opened { cred: cred_hex.to_string(), files: Some(files) })?)
 }
 
 /// A snapshot key is only accepted if every path segment is a plain name,

@@ -30,10 +30,6 @@ impl Error {
         Error { code: "unexpected", message: format!("Unexpected error: {}", msg.into()), detail: None }
     }
 
-    pub fn wrong_password() -> Self {
-        Error::app("wrong_password", "Wrong password.")
-    }
-
     pub fn code(&self) -> &'static str {
         self.code
     }

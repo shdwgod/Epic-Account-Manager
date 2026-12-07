@@ -18,6 +18,8 @@
 
 ### Removed
 - The `setLock` command and the `password` argument of `save` / `switch`.
+- **All the password code**: the scrypt / HMAC / SHA-256 encryption layer (`ETM2` and the v1 XOR format), the `wrong_password` error and its texts, and the `scrypt`, `hmac`, `sha2` and `getrandom` dependencies (15 fewer crates in `Cargo.lock`, a smaller exe, no half-second key derivation). Only the DPAPI-only `ETM0` format (profile version 4) is read and written. Password-free profiles of the Electron version keep opening, which the Node compatibility test still checks.
+- Profiles saved with a password (v1-v3) are shown with a warning and refused with `profile_legacy_password` before anything is closed. Saving the same account again replaces such a profile in place (found by its email) and keeps its name, pin, colour and picture.
 
 ## 2.1.0
 

@@ -173,7 +173,6 @@ window.LOCALES.es = {
     "session_too_large": "La carpeta de sesión de Epic es demasiado grande para guardarla.",
     "dpapi_encrypt_failed": "Error al cifrar con DPAPI de Windows.",
     "dpapi_decrypt_failed": "No se puede descifrar este perfil (¿guardado por otro usuario de Windows u otro PC?).",
-    "credential_write_failed": "No se pudo escribir la credencial en el Administrador de credenciales de Windows.",
-    "wrong_password": "Contraseña incorrecta."
+    "credential_write_failed": "No se pudo escribir la credencial en el Administrador de credenciales de Windows."
 }
 };
