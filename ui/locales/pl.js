@@ -90,7 +90,7 @@ window.LOCALES.pl = {
   },
   "game": {
     "title": "Gra jest uruchomiona",
-    "text": "Z Launchera uruchomiono: {game}. Aby to zrobić, trzeba zamknąć Launcher. Zostawić grę uruchomioną czy zamknąć ją też?",
+    "text": "Gra {game} została uruchomiona przez Launcher. Aby przełączyć konto, Launcher musi zostać zamknięty. Pozostawić grę uruchomioną czy ją zamknąć?"
     "keep": "Zostaw grę uruchomioną",
     "close": "Zamknij grę"
   },
