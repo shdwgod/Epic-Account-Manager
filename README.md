@@ -60,6 +60,7 @@ The UI is plain HTML, CSS and JS in `ui/`. To work on it in a browser with a fak
 
 ```bash
 node ui-dev/serve.mjs   # http://localhost:5173  (?empty ?signedout ?unsaved ?many ?nolauncher ?game)
+node ui-dev/check-locales.mjs   # every language has the same texts and every error code is translated
 ```
 
 ## How it works

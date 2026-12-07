@@ -181,6 +181,7 @@ window.LOCALES.en = {
     "dpapi_decrypt_failed": "Cannot decrypt this profile (saved by a different Windows user or PC?).",
     "credential_write_failed": "Could not write the credential to Windows Credential Manager.",
     "game_running": "A game started by the Launcher is running: {detail}.",
-    "process_list_failed": "Could not list the running processes, so the Launcher was not closed."
+    "process_list_failed": "Could not list the running processes, so the Launcher was not closed.",
+    "session_locked": "The Launcher's session files are still in use ({detail}), so nothing was changed. Make sure the Launcher is closed completely and try again."
 }
 };

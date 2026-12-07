@@ -37,6 +37,10 @@ jobs:
           node --check ui/renderer.js
           node --check ui-dev/mock-api.js
           node --check ui-dev/serve.mjs
+          node --check ui-dev/check-locales.mjs
+      - name: Language catalogs
+        # Same keys and placeholders in every language, and a text for every error code the Rust core sends.
+        run: node ui-dev/check-locales.mjs
 
   build:
     name: Test and build (Windows)

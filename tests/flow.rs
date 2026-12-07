@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 /// The Launcher's process id in the fake process list.
 const LAUNCHER_PID: u32 = 1000;
@@ -29,6 +30,8 @@ struct Fake {
     killed: Mutex<Vec<(u32, bool)>>,
     /// Make the process list fail, as if the OS refused to give it.
     listing_fails: Mutex<bool>,
+    /// How long the Launcher takes to exit once it was killed.
+    exit_delay: Mutex<Duration>,
 }
 
 impl Fake {
@@ -47,6 +50,7 @@ impl Fake {
             others: Mutex::new(Vec::new()),
             killed: Mutex::new(Vec::new()),
             listing_fails: Mutex::new(false),
+            exit_delay: Mutex::new(Duration::ZERO),
         })
     }
 
@@ -157,7 +161,9 @@ impl Platform for Fake {
         }
         others.retain(|p| !gone.contains(&p.pid));
     }
-    fn wait_launcher_exit(&self) {}
+    fn wait_launcher_exit(&self) {
+        std::thread::sleep(*self.exit_delay.lock().unwrap());
+    }
     fn start_epic(&self, _exe: &Path) -> Result<()> {
         *self.starts.lock().unwrap() += 1;
         *self.running.lock().unwrap() = true;
@@ -859,4 +865,74 @@ fn if_the_process_list_cannot_be_read_nothing_is_changed() {
     assert!(fake.killed().is_empty());
     assert_eq!(fake.session(), "SESSION-BOB");
     assert_eq!(fake.read_token().unwrap().blob_hex, "b2b2");
+}
+
+// ---- one operation at a time, and nothing half done ----------------------------------------
+
+#[test]
+fn a_rename_made_during_a_switch_is_not_lost() {
+    let (_d, fake, app) = two_accounts();
+    *fake.running.lock().unwrap() = true;
+    *fake.exit_delay.lock().unwrap() = Duration::from_millis(400);
+    let app = Arc::new(app);
+
+    let switching = {
+        let app = Arc::clone(&app);
+        std::thread::spawn(move || switch(&app, "Alice"))
+    };
+    std::thread::sleep(Duration::from_millis(150)); // the switch is waiting for the Launcher to exit
+    ok(app.call("rename", &json!({ "oldName": "Alice", "newName": "Main" })));
+    ok(switching.join().unwrap());
+
+    // Without a shared lock the switch would have written its old copy of the list over the rename.
+    let st = ok(app.call("state", &json!({})));
+    assert_eq!(names(&st), vec!["Bob", "Main"]);
+    assert_eq!(ok(app.call("status", &json!({})))["activeProfile"], json!("Main"));
+}
+
+#[test]
+fn a_second_save_or_switch_is_refused_while_one_is_running() {
+    let (_d, fake, app) = two_accounts();
+    *fake.running.lock().unwrap() = true;
+    *fake.exit_delay.lock().unwrap() = Duration::from_millis(400);
+    let app = Arc::new(app);
+
+    let first = {
+        let app = Arc::clone(&app);
+        std::thread::spawn(move || switch(&app, "Alice"))
+    };
+    std::thread::sleep(Duration::from_millis(150));
+    assert_eq!(err_kind(switch(&app, "Bob")).0, "busy");
+    ok(first.join().unwrap());
+}
+
+#[test]
+fn removing_a_profile_that_does_not_exist_is_an_error() {
+    let (_d, _fake, app) = two_accounts();
+    let (code, message) = err_kind(app.call("remove", &json!({ "name": "Ghost" })));
+    assert_eq!(code, "profile_not_found");
+    assert_eq!(message, "Profile does not exist.");
+    assert_eq!(names(&ok(app.call("state", &json!({})))), vec!["Alice", "Bob"]);
+}
+
+#[test]
+fn a_switch_stops_when_the_old_session_cannot_be_moved_out_of_the_way() {
+    let (_d, fake, app) = two_accounts();
+    *fake.running.lock().unwrap() = true;
+    // A file where the backup folder should be: nothing can be moved into it.
+    fs::write(fake.data_dir().join("backup"), "in the way").unwrap();
+
+    let answer = switch(&app, "Alice");
+    let (code, message) = err_kind(answer.clone());
+    assert_eq!(code, "session_locked");
+    assert!(message.contains("nothing was changed"), "{message}");
+    assert_eq!(answer["error"]["detail"], json!("auth"));
+
+    // Bob is still signed in with his own files, and the Launcher that was open is open again.
+    assert_eq!(fake.session(), "SESSION-BOB");
+    assert_eq!(fake.read_token().unwrap().blob_hex, "b2b2");
+    assert_eq!(*fake.starts.lock().unwrap(), 1);
+    let st = ok(app.call("state", &json!({})));
+    assert_eq!(profile(&st, "Alice")["lastUsed"], Value::Null, "the switch is not recorded");
+    assert_eq!(ok(app.call("status", &json!({})))["activeProfile"], json!("Bob"));
 }

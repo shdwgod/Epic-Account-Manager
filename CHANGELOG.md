@@ -20,11 +20,18 @@
 - **Switching no longer closes a running game.** The Launcher used to be closed by image name, which also took down anything that depends on it. The app now lists the running processes first and closes the Launcher (without its process tree), its own WebView2 helpers (with theirs) and nothing else. Another app's `msedgewebview2.exe` is never touched, and neither is a game.
 - **A game that is running is asked about**, before anything is closed: *Leave the game running*, *Close the game too* or *Cancel*. This applies to switching and to saving, and the UI dev server can pretend a game is running with `?game`. The backend answers `game_running` until `save` / `switch` get `game: "keep"` or `game: "close"`. If the process list cannot be read the command fails with `process_list_failed` and nothing is changed.
 - Moving the session folders into the backup is retried for up to 5 seconds while Windows may still hold them (the Launcher's WebView2 keeps `EBWebView` locked for a moment), instead of giving up after the first failed rename. Errors that waiting cannot fix go straight to the copy-and-delete fallback.
+- **Commands no longer overwrite each other's changes.** Renaming, deleting, editing a profile and changing settings used to read `accounts.json` and write it back on their own, so one made while a switch was waiting for the Launcher to exit could be lost. They now wait for a running `save` / `switch` to finish; a second `save` / `switch` is still refused with `busy`.
+- **A switch stops when the old session cannot be moved out of the way** (the Launcher's `auth` folder is still locked). Nothing has been written at that point, so the app answers `session_locked`, starts the Launcher again if it was running, and leaves the previous account signed in instead of mixing two sessions. A folder whose move failed half-way is put back from the copy.
+- Deleting a profile that does not exist is now an error (`profile_not_found`) instead of a silent success.
 
 ### Removed
 - The `setLock` command and the `password` argument of `save` / `switch`.
 - **All the password code**: the scrypt / HMAC / SHA-256 encryption layer (`ETM2` and the v1 XOR format), the `wrong_password` error and its texts, and the `scrypt`, `hmac`, `sha2` and `getrandom` dependencies (15 fewer crates in `Cargo.lock`, a smaller exe, no half-second key derivation). Only the DPAPI-only `ETM0` format (profile version 4) is read and written. Password-free profiles of the Electron version keep opening, which the Node compatibility test still checks.
 - Profiles saved with a password (v1-v3) are shown with a warning and refused with `profile_legacy_password` before anything is closed. Saving the same account again replaces such a profile in place (found by its email) and keeps its name, pin, colour and picture.
+
+### Development
+- `node ui-dev/check-locales.mjs` (and a CI step) checks that every language has the same texts and `{placeholders}` as English, that every error and warning code the Rust core can send has a text, and that every `'group.key'` used in `ui/renderer.js` exists.
+- `dist/` is ignored by git.
 
 ## 2.1.0
 

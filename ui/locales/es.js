@@ -181,6 +181,7 @@ window.LOCALES.es = {
     "dpapi_decrypt_failed": "No se puede descifrar este perfil (¿guardado por otro usuario de Windows u otro PC?).",
     "credential_write_failed": "No se pudo escribir la credencial en el Administrador de credenciales de Windows.",
     "game_running": "Hay un juego abierto desde el Launcher: {detail}.",
-    "process_list_failed": "No se pudo obtener la lista de procesos en ejecución, así que no se cerró el Launcher."
+    "process_list_failed": "No se pudo obtener la lista de procesos en ejecución, así que no se cerró el Launcher.",
+    "session_locked": "Los archivos de sesión del Launcher siguen en uso ({detail}), así que no se cambió nada. Asegúrate de que el Launcher esté cerrado por completo e inténtalo de nuevo."
 }
 };
