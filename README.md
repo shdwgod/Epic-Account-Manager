@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/logo.png" alt="Epic Account Manager" width="220" />
+<img src="docs/logo.png" alt="Epic Account Manager" width="120" />
 
 # Epic Account Manager
 
