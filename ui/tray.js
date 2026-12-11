@@ -109,7 +109,7 @@ window.__eamTrayShown = () => {
 new ResizeObserver(() => post({ cmd: 'resize', height: Math.ceil(panel.getBoundingClientRect().height) + GAP * 2 })).observe(panel);
 
 /* A click that reaches only the desktop never arrives here, so losing focus is how the popup closes. */
-window.addEventListener('blur', () => post({ cmd: 'hide' }));
+window.addEventListener('blur', () => post({ cmd: 'blur' }));
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { post({ cmd: 'hide' }); return; }
