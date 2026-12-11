@@ -28,6 +28,8 @@ pub struct Profile {
     /// Accent colour (hue, 0-359) chosen by the user; `None` = derived from the name by the UI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hue: Option<u16>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
