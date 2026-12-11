@@ -4,9 +4,9 @@
 use crate::crypto;
 use crate::error::{Error, Result};
 use crate::launcher::{self, GameChoice};
-use crate::model::{Db, Opened, Profile};
+use crate::model::{Db, Opened, Profile, Token};
 use crate::platform::Platform;
-use crate::snapshot;
+use crate::snapshot::{self, Cleared};
 use crate::store::Store;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
@@ -324,27 +324,33 @@ impl App {
 
         let was_running = self.platform.epic_running();
         launcher::close(&*self.platform, game_choice(arg))?;
-        let failed = snapshot::clear_session(&self.platform.epic_data_dir(), self.store.dir());
-        if snapshot::auth_left_behind(&failed) {
+        let epic_dir = self.platform.epic_data_dir();
+        let previous_token = self.platform.read_token();
+        let cleared = snapshot::clear_session(&epic_dir, self.store.dir());
+        if snapshot::auth_left_behind(&cleared.failed) {
             // The old session is still in place, so writing the new one on top of it would mix the
-            // two. Nothing has been written yet: stop here and give the user their Launcher back.
-            if was_running {
-                let _ = self.start_epic(&db);
-            }
-            let detail = failed.join(", ");
+            // two. Stop here and give the user their Launcher back.
+            let detail = cleared.failed.join(", ");
+            self.roll_back(&db, &cleared, previous_token, was_running)?;
             return Err(Error::app_detail(
                 "session_locked",
                 format!("The Launcher's session files are still in use ({detail}), so nothing was changed. Make sure the Launcher is closed completely and try again."),
                 detail,
             ));
         }
-        match opened.cred.as_deref() {
-            Some(blob) => self.platform.write_token(prof.credential_username.as_deref().unwrap_or("credentials"), blob)?,
-            // A session sealed in auth.json has no credential. The previous account's entry must
-            // not outlive the switch, or the Launcher could sign in with it instead.
-            None => self.platform.delete_token()?,
+        let written = (|| {
+            match opened.cred.as_deref() {
+                Some(blob) => self.platform.write_token(prof.credential_username.as_deref().unwrap_or("credentials"), blob)?,
+                // A session sealed in auth.json has no credential. The previous account's entry must
+                // not outlive the switch, or the Launcher could sign in with it instead.
+                None => self.platform.delete_token()?,
+            }
+            snapshot::restore(&epic_dir, &files)
+        })();
+        if let Err(error) = written {
+            self.roll_back(&db, &cleared, previous_token, was_running)?;
+            return Err(error);
         }
-        snapshot::restore(&self.platform.epic_data_dir(), &files)?;
 
         if let Some(entry) = db.accounts.get_mut(&name) {
             entry.last_used = Some(now_str());
@@ -358,8 +364,8 @@ impl App {
 
         let mut state = self.public_state(&db);
         let mut warnings = Vec::new();
-        if !failed.is_empty() {
-            warnings.push(json!({ "code": "clear_failed", "items": failed.join(", ") }));
+        if !cleared.failed.is_empty() {
+            warnings.push(json!({ "code": "clear_failed", "items": cleared.failed.join(", ") }));
         }
         if let Some(e) = launch_error {
             warnings.push(json!({ "code": "launch_failed", "error": e.to_value() }));
@@ -369,6 +375,27 @@ impl App {
             state["warnings"] = Value::Array(warnings);
         }
         Ok(state)
+    }
+
+    /// Undo a switch that cannot be finished. The Launcher is only reopened on a whole session.
+    fn roll_back(&self, db: &Db, cleared: &Cleared, token: Option<Token>, was_running: bool) -> Result<()> {
+        let session = cleared.undo(&self.platform.epic_data_dir()).map_err(Error::from);
+        let credential = match token {
+            Some(token) => self.platform.write_token(&token.username, &token.blob_hex),
+            None => self.platform.delete_token(),
+        };
+        if session.and(credential).is_err() {
+            let backup = cleared.backup.to_string_lossy().into_owned();
+            return Err(Error::app_detail(
+                "rollback_failed",
+                format!("The switch failed and the previous session could not be restored. It is kept in {backup}."),
+                backup,
+            ));
+        }
+        if was_running {
+            let _ = self.start_epic(db);
+        }
+        Ok(())
     }
 
     fn rename(&self, arg: &Value) -> Result<Value> {

@@ -178,6 +178,7 @@ window.LOCALES.pl = {
     "credential_delete_failed": "Nie udało się usunąć starego poświadczenia z Menedżera poświadczeń systemu Windows.",
     "game_running": "Działa gra uruchomiona przez Launcher: {detail}.",
     "process_list_failed": "Nie udało się pobrać listy uruchomionych procesów, więc Launcher nie został zamknięty.",
-    "session_locked": "Pliki sesji Launchera są nadal używane ({detail}), więc nic nie zmieniono. Upewnij się, że Launcher jest całkowicie zamknięty, i spróbuj ponownie."
+    "session_locked": "Pliki sesji Launchera są nadal używane ({detail}), więc nic nie zmieniono. Upewnij się, że Launcher jest całkowicie zamknięty, i spróbuj ponownie.",
+    "rollback_failed": "Przełączenie się nie udało i nie można przywrócić poprzedniej sesji. Jej kopia jest w {detail}."
   }
 };

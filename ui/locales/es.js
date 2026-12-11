@@ -178,6 +178,7 @@ window.LOCALES.es = {
     "credential_delete_failed": "No se pudo eliminar la credencial anterior del Administrador de credenciales de Windows.",
     "game_running": "Hay un juego abierto desde el Launcher: {detail}.",
     "process_list_failed": "No se pudo obtener la lista de procesos en ejecución, así que no se cerró el Launcher.",
-    "session_locked": "Los archivos de sesión del Launcher siguen en uso ({detail}), así que no se cambió nada. Asegúrate de que el Launcher esté cerrado por completo e inténtalo de nuevo."
+    "session_locked": "Los archivos de sesión del Launcher siguen en uso ({detail}), así que no se cambió nada. Asegúrate de que el Launcher esté cerrado por completo e inténtalo de nuevo.",
+    "rollback_failed": "El cambio falló y no se pudo restaurar la sesión anterior. Se conserva en {detail}."
 }
 };
