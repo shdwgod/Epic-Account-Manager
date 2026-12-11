@@ -21,6 +21,8 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=admin
+; The app can sit in the tray with no window; Setup has to see that it is still running.
+AppMutex=EpicAccountManager.SingleInstance
 WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes

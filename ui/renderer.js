@@ -163,6 +163,41 @@ function applyState(data) {
   renderAll();
 }
 
+/* ------------------------------------------------------------------- tray */
+let fromTray = false; // a switch started in the tray only brings the window up when it has something to say
+let sentTrayMenu = '';
+
+function surface() { if (fromTray) window.api.showWindow(); }
+
+function syncTray() {
+  const menu = {
+    accounts: sortedProfiles().map((p) => ({ name: p.name, checked: p.name === session?.activeProfile, enabled: !p.legacy })),
+    open: t('tray.open'),
+    quit: t('tray.quit'),
+  };
+  const key = JSON.stringify(menu);
+  if (key === sentTrayMenu) return;
+  sentTrayMenu = key;
+  window.api.tray(menu);
+}
+
+/* Called by the native menu. It goes through the on-screen switch, so the game question, warnings
+   and errors behave the same. */
+window.__eamTraySwitch = async (name) => {
+  const p = state.profiles.find((x) => x.name === name);
+  if (!p) return;
+  if (fromTray || busy || openDialogCtl) { window.api.showWindow(); return; }
+  fromTray = true;
+  try {
+    // Status polling pauses while the window is hidden, so ask again before deciding.
+    await refreshStatus({ evenHidden: true });
+    // Restoring the active account would overwrite its live session with the older saved one.
+    if (p.name !== session?.activeProfile) await doSwitch(p);
+  } finally {
+    fromTray = false;
+  }
+};
+
 /* ---------------------------------------------------------- busy / toasts */
 function setBusy(on, title = '', sub = '', profile = null) {
   busy = on;
@@ -176,6 +211,7 @@ function setBusy(on, title = '', sub = '', profile = null) {
 }
 
 function toast(message, type = 'ok', action = null) {
+  if (type === 'err') surface();
   const el = h('div', { class: `toast ${type}` }, icon(type === 'ok' ? 'check' : 'alert'), h('span', {}, message));
   const dismiss = () => { el.classList.add('out'); setTimeout(() => el.remove(), 320); };
   if (action) el.append(h('button', { type: 'button', onclick: () => { action.run(); dismiss(); } }, action.label));
@@ -328,16 +364,18 @@ function renderSession() {
   el.replaceChildren(...info);
 }
 
-function visibleProfiles() {
-  const q = fold(query.trim());
+function sortedProfiles() {
   const by = {
     name: (a, b) => a.name.localeCompare(b.name, I18N.locale, { sensitivity: 'base' }),
     used: (a, b) => stamp(b.lastUsed) - stamp(a.lastUsed) || by.name(a, b),
     saved: (a, b) => stamp(b.saved) - stamp(a.saved) || by.name(a, b),
   };
-  return state.profiles
-    .filter((p) => !q || fold(p.name).includes(q))
-    .sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned)) || by[prefs.sort](a, b));
+  return [...state.profiles].sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned)) || by[prefs.sort](a, b));
+}
+
+function visibleProfiles() {
+  const q = fold(query.trim());
+  return sortedProfiles().filter((p) => !q || fold(p.name).includes(q));
 }
 
 function renderTile(p, index, animate) {
@@ -400,6 +438,7 @@ function renderGrid() {
   if (animate) introPending = false;
   if (focused) grid.querySelector(`.tile[data-name="${CSS.escape(focused)}"] .tile-main`)?.focus();
   setGlow(null);
+  syncTray();
 }
 
 function renderSteps() {
@@ -438,8 +477,8 @@ function renderAll() {
 }
 
 /* ----------------------------------------------------------------- status */
-async function refreshStatus() {
-  if (busy || document.hidden) return;
+async function refreshStatus(options) {
+  if (busy || (document.hidden && !options?.evenHidden)) return;
   const seq = ++statusSeq;
   const res = await rpc(window.api.status());
   if (!res.ok || seq !== statusSeq || busy) return;
@@ -457,6 +496,7 @@ async function refreshStatus() {
    with `game_running` before it closes anything; the user decides here and the call is made again with
    `game` set to 'keep' or 'close'. Resolves to the final reply, or null when the user cancelled. */
 function askAboutGame(game) {
+  surface();
   return openDialog({
     title: t('game.title'),
     hint: t('game.text', { game }),
@@ -498,7 +538,7 @@ function afterSwitch(p, data) {
   toast(t('switch.done', { name: p.name }));
   const notes = data.warnings || (data.warning ? [data.warning] : []);
   notes.forEach((n) => toast(warningText(n), 'err'));
-  refreshStatus();
+  refreshStatus({ evenHidden: true }); // the tray check mark has to move while the window is hidden
 }
 
 async function doSwitch(p) {
@@ -681,6 +721,13 @@ function renderSettings() {
     if (data) applyState(data); else launchInput.checked = !launchInput.checked;
   });
 
+  const trayInput = h('input', { type: 'checkbox', role: 'switch' });
+  trayInput.checked = !!state.settings.closeToTray;
+  trayInput.addEventListener('change', async () => {
+    const data = await call(window.api.settings({ closeToTray: trayInput.checked }));
+    if (data) applyState(data); else trayInput.checked = !trayInput.checked;
+  });
+
   // -- Order of the accounts on the home screen
   const sortSelect = h('select', { 'aria-label': t('settings.order') }, ...['used', 'name', 'saved'].map((k) => h('option', { value: k }, t(`sort.${k}`))));
   sortSelect.value = prefs.sort;
@@ -704,6 +751,9 @@ function renderSettings() {
       h('label', { class: 'setting' },
         h('div', { class: 'setting-text' }, h('b', {}, t('settings.launch')), h('p', {}, t('settings.launchText'))),
         h('span', { class: 'switch' }, launchInput, h('span', { class: 'slider' }))),
+      h('label', { class: 'setting' },
+        h('div', { class: 'setting-text' }, h('b', {}, t('settings.tray')), h('p', {}, t('settings.trayText'))),
+        h('span', { class: 'switch' }, trayInput, h('span', { class: 'slider' }))),
       h('div', { class: 'setting' },
         h('div', { class: 'setting-text' }, h('b', {}, t('settings.order')), h('p', {}, t('settings.orderText'))),
         h('span', { class: 'select' }, sortSelect, chevron)),
