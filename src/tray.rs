@@ -12,11 +12,23 @@ pub struct Account {
     pub enabled: bool,
 }
 
+/// A game offered for quick launch. `id` is what the UI knows it by; the name is only shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Game {
+    pub id: String,
+    pub label: String,
+    pub checked: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Menu {
     pub accounts: Vec<Account>,
+    pub games: Vec<Game>,
     pub open: String,
     pub quit: String,
+    /// The heading of the games and the entry that starts none, for the native menu.
+    pub games_title: String,
+    pub none: String,
     /// The description as the UI sent it; the popup page draws from it.
     raw: Value,
 }
@@ -29,19 +41,27 @@ pub enum Action {
     Settings,
     Switch(String),
     Edit(String),
+    /// The game to start after a switch; `None` starts no game.
+    Game(Option<String>),
 }
 
 pub const OPEN_ID: &str = "open";
 pub const QUIT_ID: &str = "quit";
 pub const ADD_ID: &str = "add";
 pub const SETTINGS_ID: &str = "settings";
+pub const NO_GAME_ID: &str = "game:none";
 const ACCOUNT_PREFIX: &str = "account:";
+const GAME_PREFIX: &str = "game:";
 const EDIT_PREFIX: &str = "edit:";
 /// A tooltip is 128 UTF-16 units including the terminator, and Windows cuts it off without a word.
 const TOOLTIP_UNITS: usize = 120;
 
 pub fn account_id(index: usize) -> String {
     format!("{ACCOUNT_PREFIX}{index}")
+}
+
+pub fn game_id(index: usize) -> String {
+    format!("{GAME_PREFIX}{index}")
 }
 
 /// Windows menus read `&` as a mnemonic marker and a tab as the start of a shortcut column.
@@ -71,7 +91,27 @@ impl Menu {
                 })
             })
             .collect();
-        Menu { accounts, open: text_or(arg, "open", "Open"), quit: text_or(arg, "quit", "Quit"), raw: arg.clone() }
+        let games = arg
+            .get("games")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| {
+                let id = entry.get("id")?.as_str().filter(|id| !id.is_empty())?;
+                let name = entry.get("name")?.as_str()?;
+                Some(Game { id: id.to_string(), label: label(name), checked: flag(entry, "checked") })
+            })
+            .collect();
+        let texts = arg.get("text").unwrap_or(&Value::Null);
+        Menu {
+            accounts,
+            games,
+            open: text_or(arg, "open", "Open"),
+            quit: text_or(arg, "quit", "Quit"),
+            games_title: text_or(texts, "games", "Game"),
+            none: text_or(texts, "noGame", "None"),
+            raw: arg.clone(),
+        }
     }
 
     pub fn json(&self) -> String {
@@ -113,7 +153,11 @@ impl Menu {
             QUIT_ID => Some(Action::Quit),
             ADD_ID => Some(Action::Add),
             SETTINGS_ID => Some(Action::Settings),
+            NO_GAME_ID => Some(Action::Game(None)),
             _ => {
+                if let Some(index) = id.strip_prefix(GAME_PREFIX) {
+                    return self.games.get(index.parse::<usize>().ok()?).map(|game| Action::Game(Some(game.id.clone())));
+                }
                 if let Some(index) = id.strip_prefix(EDIT_PREFIX) {
                     return self.accounts.get(index.parse::<usize>().ok()?).map(|account| Action::Edit(account.name.clone()));
                 }
@@ -245,6 +289,42 @@ mod tests {
     fn a_tooltip_that_fits_is_left_alone() {
         let menu = Menu::from_arg(&json!({ "accounts": [{ "name": "😀".repeat(40), "checked": true }] }));
         assert_eq!(menu.tooltip("App"), format!("App\n{}", "😀".repeat(40)));
+    }
+
+    fn menu_with_games() -> Menu {
+        Menu::from_arg(&json!({
+            "games": [
+                { "id": "ns:a:Alpha", "name": "Alpha & Co", "checked": true },
+                { "id": "ns:b:Beta", "name": "Beta" },
+                { "name": "no id" },
+                { "id": "", "name": "empty id" },
+            ],
+            "text": { "games": "Gra", "noGame": "Brak" },
+        }))
+    }
+
+    #[test]
+    fn games_keep_the_order_and_the_choice_the_ui_sent() {
+        let menu = menu_with_games();
+        assert_eq!(menu.games.iter().map(|g| (g.id.as_str(), g.checked)).collect::<Vec<_>>(), [("ns:a:Alpha", true), ("ns:b:Beta", false)]);
+        assert_eq!(menu.games[0].label, "Alpha && Co");
+        assert_eq!((menu.games_title.as_str(), menu.none.as_str()), ("Gra", "Brak"));
+    }
+
+    #[test]
+    fn a_menu_without_games_has_none_and_the_default_texts() {
+        let menu = menu();
+        assert!(menu.games.is_empty());
+        assert_eq!((menu.games_title.as_str(), menu.none.as_str()), ("Game", "None"));
+    }
+
+    #[test]
+    fn a_clicked_game_resolves_to_its_id_and_none_to_no_game() {
+        let menu = menu_with_games();
+        assert_eq!(menu.action(&game_id(1)), Some(Action::Game(Some("ns:b:Beta".into()))));
+        assert_eq!(menu.action(NO_GAME_ID), Some(Action::Game(None)));
+        assert_eq!(menu.action(&game_id(5)), None, "the list changed under the open menu");
+        assert_eq!(menu.action("game:x"), None);
     }
 
     #[test]

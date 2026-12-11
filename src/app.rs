@@ -3,6 +3,7 @@
 
 use crate::crypto;
 use crate::error::{Error, Result};
+use crate::games::{self, InstalledGame};
 use crate::launcher::{self, GameChoice};
 use crate::model::{Db, Opened, Profile, Token};
 use crate::platform::Platform;
@@ -14,10 +15,20 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 
 const MAX_IMAGE_BYTES: u64 = 15 * 1024 * 1024;
+const MAX_QUICK_GAMES: usize = 50;
 const MAX_AVATAR_LEN: usize = 500_000;
 const AVATAR_PREFIX: &str = "data:image/png;base64,";
 const LEGACY_PASSWORD_PROFILE: &str =
     "This profile was saved with a password by an older version. Sign in to that account and save it again.";
+
+/// What the quick launch setting means right now.
+struct QuickGame {
+    /// A game is chosen, whether or not it is still installed.
+    chosen: bool,
+    game: Option<InstalledGame>,
+    /// The folders of every offered game that is installed.
+    folders: Vec<String>,
+}
 
 pub struct App {
     platform: Arc<dyn Platform>,
@@ -116,6 +127,11 @@ impl App {
                 self.start_epic(&self.store.load()?)?;
                 Ok(json!(true))
             }
+            "games" => Ok(self.games()),
+            "launchGame" => {
+                let _g = self.lock()?;
+                self.launch_game(arg)
+            }
             "openDataFolder" => {
                 std::fs::create_dir_all(self.store.dir())?;
                 self.platform.open_folder(self.store.dir())?;
@@ -141,6 +157,37 @@ impl App {
             .epic_path(db)
             .ok_or_else(|| Error::app("launcher_not_found", "Epic Games Launcher not found. Set its path in Settings."))?;
         self.platform.start_epic(&exe)
+    }
+
+    fn installed_games(&self) -> Vec<InstalledGame> {
+        games::discover(&self.platform.epic_data_dir(), self.platform.classic_installed_file().as_deref())
+    }
+
+    /// The games Settings and the tray can offer.
+    fn games(&self) -> Value {
+        Value::Array(self.installed_games().iter().map(|game| json!({ "id": game.id, "name": game.name })).collect())
+    }
+
+    fn launch_game(&self, arg: &Value) -> Result<Value> {
+        let id = arg_str(arg, "id");
+        let game = self
+            .installed_games()
+            .into_iter()
+            .find(|game| game.id == id)
+            .ok_or_else(|| Error::app("game_not_found", "This game is not installed any more."))?;
+        self.platform.open_uri(&game.uri)?;
+        Ok(json!(true))
+    }
+
+    /// The game to start after a switch: the chosen one, when it is offered and still installed.
+    /// The second value is every offered game's folder, for closing a game an earlier switch left.
+    fn quick_game(&self, db: &Db) -> QuickGame {
+        let Some(chosen) = db.settings.quick_game.as_ref().filter(|id| db.settings.quick_games.contains(id)) else {
+            return QuickGame { chosen: false, game: None, folders: Vec::new() };
+        };
+        let installed = self.installed_games();
+        let folders = installed.iter().filter(|game| db.settings.quick_games.contains(&game.id)).map(|game| game.dir.clone()).collect();
+        QuickGame { chosen: true, game: installed.into_iter().find(|game| &game.id == chosen), folders }
     }
 
     fn public_state(&self, db: &Db) -> Value {
@@ -169,6 +216,8 @@ impl App {
             "settings": {
                 "launchAfterSwitch": db.settings.launch_after_switch,
                 "closeToTray": db.settings.close_to_tray,
+                "quickGames": db.settings.quick_games,
+                "quickGame": db.settings.quick_game,
                 "epicPath": db.settings.epic_path,
                 "resolvedEpicPath": self.epic_path(db).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
             }
@@ -335,7 +384,13 @@ impl App {
         let files = opened.files.unwrap_or_default();
 
         let was_running = self.platform.epic_running();
-        launcher::close(&*self.platform, game_choice(arg))?;
+        let quick = self.quick_game(&db);
+        // A quick game is restarted for the new account, so the running one is closed without asking.
+        let choice = if quick.game.is_some() { GameChoice::Close } else { game_choice(arg) };
+        launcher::close(&*self.platform, choice)?;
+        if quick.game.is_some() {
+            launcher::close_in_folders(&*self.platform, &quick.folders)?;
+        }
         let epic_dir = self.platform.epic_data_dir();
         let previous_token = self.platform.read_token();
         let cleared = snapshot::clear_session(&epic_dir, self.store.dir());
@@ -370,12 +425,22 @@ impl App {
         db.settings.active_profile = Some(name);
         self.store.save(&db)?;
 
-        // The session is already switched at this point, so a launcher that cannot be
+        // The session is already switched at this point, so a game or a launcher that cannot be
         // started is reported as a warning, not as a failed switch.
-        let launch_error = if db.settings.launch_after_switch { self.start_epic(&db).err() } else { None };
+        let mut warnings = Vec::new();
+        let mut game_started = false;
+        if quick.chosen {
+            match &quick.game {
+                Some(game) => match self.platform.open_uri(&game.uri) {
+                    Ok(()) => game_started = true,
+                    Err(e) => warnings.push(json!({ "code": "game_launch_failed", "error": e.to_value() })),
+                },
+                None => warnings.push(json!({ "code": "game_not_found" })),
+            }
+        }
+        let launch_error = if !game_started && db.settings.launch_after_switch { self.start_epic(&db).err() } else { None };
 
         let mut state = self.public_state(&db);
-        let mut warnings = Vec::new();
         if !cleared.failed.is_empty() {
             warnings.push(json!({ "code": "clear_failed", "items": cleared.failed.join(", ") }));
         }
@@ -458,6 +523,24 @@ impl App {
         }
         if let Some(s) = patch.get("epicPath").and_then(Value::as_str) {
             db.settings.epic_path = s.to_string();
+        }
+        if let Some(list) = patch.get("quickGames").and_then(Value::as_array) {
+            let mut ids: Vec<String> = Vec::new();
+            for id in list.iter().filter_map(Value::as_str).filter(|id| !id.is_empty()) {
+                if !ids.iter().any(|known| known == id) && ids.len() < MAX_QUICK_GAMES {
+                    ids.push(id.to_string());
+                }
+            }
+            db.settings.quick_games = ids;
+        }
+        match patch.get("quickGame") {
+            Some(Value::Null) => db.settings.quick_game = None,
+            Some(Value::String(id)) => db.settings.quick_game = Some(id.clone()),
+            _ => {}
+        }
+        // Only an offered game can be the chosen one.
+        if db.settings.quick_game.as_ref().is_some_and(|id| !db.settings.quick_games.contains(id)) {
+            db.settings.quick_game = None;
         }
         self.store.save(&db)?;
         Ok(self.public_state(&db))

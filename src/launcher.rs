@@ -7,6 +7,7 @@
 //! on purpose.
 
 use crate::error::{Error, Result};
+use crate::games;
 use crate::platform::{Platform, ProcessInfo};
 use std::collections::HashSet;
 
@@ -135,6 +136,27 @@ pub fn close(platform: &dyn Platform, choice: GameChoice) -> Result<()> {
         }
     }
     platform.wait_launcher_exit();
+    Ok(())
+}
+
+/// Close everything that runs from one of the game folders `dirs`, with what it started.
+///
+/// A game left running by an earlier switch outlived the Launcher that started it, so nothing the
+/// Launcher's process tree reaches leads to it any more. Its program still sits in the game folder.
+pub fn close_in_folders(platform: &dyn Platform, dirs: &[String]) -> Result<()> {
+    if dirs.is_empty() {
+        return Ok(());
+    }
+    let own = std::process::id();
+    for process in platform.processes()? {
+        if process.pid == own {
+            continue;
+        }
+        let inside = platform.process_image(process.pid).is_some_and(|image| dirs.iter().any(|dir| games::is_inside(&image, dir)));
+        if inside {
+            platform.kill_process(process.pid, true);
+        }
+    }
     Ok(())
 }
 

@@ -43,11 +43,17 @@ pub struct Settings {
     /// Closing the window hides it instead of exiting.
     #[serde(default)]
     pub close_to_tray: bool,
+    /// Games offered for quick launch (`InstalledGame::id`), chosen in Settings.
+    #[serde(default)]
+    pub quick_games: Vec<String>,
+    /// The one of `quick_games` that is closed and started again on every switch.
+    #[serde(default)]
+    pub quick_game: Option<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { launch_after_switch: true, epic_path: String::new(), active_profile: None, close_to_tray: false }
+        Settings { launch_after_switch: true, epic_path: String::new(), active_profile: None, close_to_tray: false, quick_games: Vec::new(), quick_game: None }
     }
 }
 
