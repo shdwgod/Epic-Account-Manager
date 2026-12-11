@@ -44,8 +44,9 @@ function ago(stamp, text) {
 }
 
 function detailOf(account, text) {
-  if (account.checked) return { label: text.active, warn: false };
   if (!account.enabled) return { label: account.note || '', warn: true };
+  if (account.note) return { label: account.note, warn: false };
+  if (account.checked) return { label: text.active, warn: false };
   if (!account.lastUsed) return { label: text.never, warn: false };
   const when = ago(account.lastUsed, text);
   return { label: when && text.used ? text.used.replace('{when}', when) : '', warn: false };
@@ -81,12 +82,12 @@ function render() {
       el('div', { class: 'list' }, ...model.accounts.map((account, index) => accountRow(account, index, text))));
   }
   parts.push(
-    el('div', { class: 'heading' }, text.actions || ''),
-    actionRow('open', 'open', model.open || 'Open'),
-    actionRow('add', 'plus', text.add || 'Add account'),
-    actionRow('settings', 'gear', text.settings || 'Settings'),
     el('div', { class: 'divider' }),
-    actionRow('quit', 'power', model.quit || 'Quit', ' quit'));
+    el('div', { class: 'actions' },
+      actionRow('open', 'open', model.open || 'Open'),
+      actionRow('add', 'plus', text.add || 'Add account'),
+      actionRow('settings', 'gear', text.settings || 'Settings'),
+      actionRow('quit', 'power', model.quit || 'Quit', ' quit')));
   panel.replaceChildren(...parts);
 }
 
