@@ -430,6 +430,7 @@ fn try_run() -> Result<(), String> {
                         }
                         popup::Message::Resize(height) => popup.resize(height),
                         popup::Message::Hide => popup.hide(),
+                        popup::Message::Blur => popup.lost_focus(),
                         popup::Message::Action(id) => {
                             popup.hide();
                             if let Some(action) = model.as_ref().and_then(|model| model.action(&id)) {

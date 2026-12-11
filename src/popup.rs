@@ -21,11 +21,15 @@ const MAX_HEIGHT: f64 = 720.0;
 /// A click on the tray icon takes the focus away, which closes the popup, and the same click would
 /// then open it again. Within this time after closing, the icon does not reopen it.
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
+/// Windows hands the focus to a freshly shown popup a moment later, and reports the window (and the page)
+/// as unfocused until then. Focus loss within this time of showing does not close it.
+const SETTLE: Duration = Duration::from_millis(400);
 
 pub enum Message {
     Ready,
     Resize(f64),
     Hide,
+    Blur,
     Action(String),
 }
 
@@ -35,6 +39,7 @@ pub struct Popup {
     height: f64,
     anchor: Option<Rect>,
     hidden_at: Option<Instant>,
+    shown_at: Option<Instant>,
 }
 
 fn message(req: Request<String>) -> Option<Message> {
@@ -45,6 +50,7 @@ fn message(req: Request<String>) -> Option<Message> {
     match msg.get("cmd")?.as_str()? {
         "ready" => Some(Message::Ready),
         "hide" => Some(Message::Hide),
+        "blur" => Some(Message::Blur),
         "resize" => Some(Message::Resize(msg.get("height")?.as_f64()?)),
         "action" => Some(Message::Action(msg.get("id")?.as_str()?.to_string())),
         _ => None,
@@ -91,7 +97,7 @@ impl Popup {
             .build(&window)
             .map_err(|e| e.to_string())?;
 
-        Ok(Popup { window, webview, height: MIN_HEIGHT, anchor: None, hidden_at: None })
+        Ok(Popup { window, webview, height: MIN_HEIGHT, anchor: None, hidden_at: None, shown_at: None })
     }
 
     pub fn id(&self) -> WindowId {
@@ -121,6 +127,7 @@ impl Popup {
         }
         self.anchor = Some(anchor);
         self.place();
+        self.shown_at = Some(Instant::now());
         self.window.set_visible(true);
         self.window.set_focus();
         // Keys and the page's own blur event need the focus inside the page, not just on its window.
@@ -138,6 +145,9 @@ impl Popup {
     /// While the page has the keyboard focus the window may report itself as unfocused, so only a
     /// focus that went to another window closes the popup here; the page's own blur covers the rest.
     pub fn lost_focus(&mut self) {
+        if self.shown_at.is_some_and(|at| at.elapsed() < SETTLE) {
+            return;
+        }
         if win_ffi::foreground_window() != self.window.hwnd() {
             self.hide();
         }
