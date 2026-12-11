@@ -83,6 +83,8 @@ window.LOCALES.en = {
     "choose": "Choose picture…",
     "remove": "Remove picture",
     "color": "Colour",
+    "note": "Account note",
+    "notePlaceholder": "e.g. Daily, Smurf, Ranked grind",
     "auto": "Auto",
     "confirm": "Save changes",
     "done": "Profile updated",
@@ -109,6 +111,8 @@ window.LOCALES.en = {
     "general": "General",
     "launch": "Open Epic Games Launcher after switching",
     "launchText": "Starts the Launcher with the new account already signed in.",
+    "tray": "Keep running in the tray",
+    "trayText": "Closing the window hides it. Switch accounts or quit from the tray icon.",
     "order": "Order accounts by",
     "orderText": "Pinned accounts always stay in front.",
     "launcherSection": "Epic Games Launcher",
@@ -126,7 +130,26 @@ window.LOCALES.en = {
     "dataText": "Stored only on this PC and protected by Windows.",
     "openData": "Open folder",
     "language": "Language",
-    "languageText": "Language of the interface. Account names do not change."
+    "languageText": "Language of the interface. Account names do not change.",
+    "gamesSection": "Quick launch games",
+    "gamesHelp": "Offered in the main window and the tray menu. The chosen game starts with the new account after every switch.",
+    "confirmClose": "Ask before closing a game",
+    "confirmCloseText": "When off, a running game is closed without asking.",
+    "gamesNone": "No installed games found. Install a game in the Epic Games Launcher and it will appear here.",
+    "gameActive": "Starts after every switch",
+    "gameToggle": "Quick launch: {name}"
+  },
+  "launch": {
+    "title": "Start after switching"
+  },
+  "tray": {
+    "open": "Open",
+    "quit": "Quit",
+    "accounts": "Accounts",
+    "actions": "Actions",
+    "game": "Game",
+    "noGame": "None",
+    "launch": "Launch:"
   },
   "sort": {
     "used": "Last used",
@@ -152,7 +175,9 @@ window.LOCALES.en = {
 },
   "warn": {
     "clear_failed": "Could not reset: {items} (file in use?).",
-    "launch_failed": "The account switched, but the launcher did not start: {message}"
+    "launch_failed": "The account switched, but the launcher did not start: {message}",
+    "game_launch_failed": "The account switched, but the game did not start: {message}",
+    "game_not_found": "The account switched, but the chosen game is not installed any more."
 },
   "errors": {
     "busy": "Another operation is in progress.",
@@ -178,6 +203,9 @@ window.LOCALES.en = {
     "credential_delete_failed": "Could not remove the old credential from Windows Credential Manager.",
     "game_running": "A game started by the Launcher is running: {detail}.",
     "process_list_failed": "Could not list the running processes, so the Launcher was not closed.",
-    "session_locked": "The Launcher's session files are still in use ({detail}), so nothing was changed. Make sure the Launcher is closed completely and try again."
+    "session_locked": "The Launcher's session files are still in use ({detail}), so nothing was changed. Make sure the Launcher is closed completely and try again.",
+    "rollback_failed": "The switch failed and the previous session could not be restored. It is kept in {detail}.",
+    "game_launcher_unregistered": "The Epic Games Launcher is not registered to open games. Start it once and try again.",
+    "game_launch_failed": "Windows could not start the game (code {detail})."
 }
 };

@@ -226,10 +226,37 @@ pub fn auth_left_behind(failed: &[String]) -> bool {
     failed.iter().any(|item| item == "auth")
 }
 
+/// What [`clear_session`] did, so that a switch that fails afterwards can be undone.
+pub struct Cleared {
+    pub backup: PathBuf,
+    /// Items that could not be moved (usually: files still in use).
+    pub failed: Vec<String>,
+}
+
+impl Cleared {
+    /// Put the previous session back, dropping whatever was written in its place.
+    pub fn undo(&self, epic_data: &Path) -> std::io::Result<()> {
+        for item in CLEAR_ITEMS {
+            // An item that could not be moved never left; its copy in the backup may be partial.
+            if self.failed.iter().any(|failed| failed == item) {
+                continue;
+            }
+            let current = epic_data.join(item);
+            if current.exists() {
+                fs::remove_dir_all(&current)?;
+            }
+            let saved = self.backup.join(item);
+            if saved.exists() {
+                move_dir(&saved, &current, MOVE_RETRY)?;
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Move the launcher's current session folders into `<data_dir>/backup/<utc-stamp>`
 /// (never deleting them outright) and keep only the last few backups.
-/// Returns the items that could not be moved (usually: files still in use).
-pub fn clear_session(epic_data: &Path, data_dir: &Path) -> Vec<String> {
+pub fn clear_session(epic_data: &Path, data_dir: &Path) -> Cleared {
     let backup_root = data_dir.join("backup");
     let stamp = chrono::Utc::now().format("%Y-%m-%dT%H-%M-%S-%3fZ").to_string();
     let dest = backup_root.join(stamp);
@@ -257,7 +284,7 @@ pub fn clear_session(epic_data: &Path, data_dir: &Path) -> Vec<String> {
             let _ = fs::remove_dir_all(backup_root.join(old));
         }
     }
-    failed
+    Cleared { backup: dest, failed }
 }
 
 #[cfg(test)]
@@ -501,8 +528,8 @@ mod tests {
             fs::create_dir_all(data.path().join("backup").join(old)).unwrap();
         }
 
-        let failed = clear_session(epic.path(), data.path());
-        assert!(failed.is_empty());
+        let cleared = clear_session(epic.path(), data.path());
+        assert!(cleared.failed.is_empty());
         assert!(!epic.path().join("auth").exists() && !epic.path().join("EBWebView").exists());
 
         let mut left: Vec<_> = fs::read_dir(data.path().join("backup")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();

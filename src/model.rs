@@ -28,6 +28,8 @@ pub struct Profile {
     /// Accent colour (hue, 0-359) chosen by the user; `None` = derived from the name by the UI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hue: Option<u16>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -38,11 +40,31 @@ pub struct Settings {
     pub epic_path: String,
     #[serde(default)]
     pub active_profile: Option<String>,
+    /// Closing the window hides it instead of exiting.
+    #[serde(default)]
+    pub close_to_tray: bool,
+    /// Games offered for quick launch (`InstalledGame::id`), chosen in Settings.
+    #[serde(default)]
+    pub quick_games: Vec<String>,
+    /// The one of `quick_games` that is closed and started again on every switch.
+    #[serde(default)]
+    pub quick_game: Option<String>,
+    /// Ask before a switch with a quick game closes a running one.
+    #[serde(default = "yes")]
+    pub confirm_game_close: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { launch_after_switch: true, epic_path: String::new(), active_profile: None }
+        Settings {
+            launch_after_switch: true,
+            epic_path: String::new(),
+            active_profile: None,
+            close_to_tray: false,
+            quick_games: Vec::new(),
+            quick_game: None,
+            confirm_game_close: true,
+        }
     }
 }
 

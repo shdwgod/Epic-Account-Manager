@@ -30,6 +30,7 @@
 - **Native Windows installer**: Start Menu and optional desktop shortcuts, clean uninstall, no Node.js or Electron
 - **Safe**: the previous session is backed up before every switch
 - **Games stay open**: only the Launcher is closed. If a game started from it is running, you choose whether it stays open or is closed too
+- **Tray icon**: switch accounts from its right-click menu, and optionally keep the app running there when you close the window
 
 > Works with the new **Preview Launcher** only.
 
@@ -40,7 +41,7 @@
 3. Sign out, sign in to the next account and save it too.
 4. From now on, click an account to switch to it.
 
-Download **Epic-Account-Manager_Setup.exe** from [Releases](https://github.com/shdwgod/Epic-Account-Manager/releases) and follow the installer. It installs the app into Program Files, creates a Start Menu shortcut, and can optionally create a desktop shortcut. If the Microsoft Edge WebView2 Runtime is missing, setup installs it from Microsoft's official bootstrapper. **Portable_Epic-Account-Manager.zip** is also available for users who prefer not to install the app.
+Download **Epic-Account-Manager_Setup.exe** from [Releases](https://github.com/shdwgod/Epic-Account-Manager/releases) and follow the installer. By default, Setup installs the app for the current Windows user without administrator rights. You can choose an all-users installation instead, which requires administrator rights. When updating an existing installation, Setup automatically keeps its previous installation mode. It creates a Start Menu shortcut and can optionally create a desktop shortcut. If the Microsoft Edge WebView2 Runtime is missing, setup installs it from Microsoft's official bootstrapper. **Portable_Epic-Account-Manager.zip** is also available for users who prefer not to install the app.
 
 **Shortcuts:** `Ctrl+N` save account · `Ctrl+,` settings · `Esc` leave manage mode · right-click a tile for more
 

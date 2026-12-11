@@ -4,7 +4,7 @@ use eam::app::App;
 use eam::crypto::{self, Protector};
 use eam::error::Result;
 use eam::model::Token;
-use eam::platform::{Platform, ProcessInfo};
+use eam::platform::{Icon, Platform, ProcessInfo};
 use eam::snapshot;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -19,6 +19,7 @@ const LAUNCHER_PID: u32 = 1000;
 struct Fake {
     root: PathBuf,
     token: Mutex<Option<Token>>,
+    icon: Mutex<Option<Icon>>,
     running: Mutex<bool>,
     /// How many times the Launcher process itself was killed.
     kills: Mutex<u32>,
@@ -32,6 +33,16 @@ struct Fake {
     listing_fails: Mutex<bool>,
     /// How long the Launcher takes to exit once it was killed.
     exit_delay: Mutex<Duration>,
+    /// Writing this credential blob fails; any other one is written as usual.
+    rejected_blob: Mutex<Option<String>>,
+    /// Leave a file where the `auth` folder belongs when a write is rejected.
+    block_auth_on_reject: Mutex<bool>,
+    /// Where a process runs from, for the ones that have a known path.
+    images: Mutex<std::collections::HashMap<u32, String>>,
+    /// Every address handed to the shell, in order.
+    opened: Mutex<Vec<String>>,
+    /// Make handing an address to the shell fail, as if nothing were registered for its scheme.
+    open_fails: Mutex<bool>,
 }
 
 impl Fake {
@@ -43,6 +54,7 @@ impl Fake {
         Arc::new(Fake {
             root: root.to_path_buf(),
             token: Mutex::new(None),
+            icon: Mutex::new(None),
             running: Mutex::new(false),
             kills: Mutex::new(0),
             starts: Mutex::new(0),
@@ -51,12 +63,44 @@ impl Fake {
             killed: Mutex::new(Vec::new()),
             listing_fails: Mutex::new(false),
             exit_delay: Mutex::new(Duration::ZERO),
+            rejected_blob: Mutex::new(None),
+            block_auth_on_reject: Mutex::new(false),
+            images: Mutex::new(Default::default()),
+            opened: Mutex::new(Vec::new()),
+            open_fails: Mutex::new(false),
         })
     }
 
     /// A running process besides the Launcher.
     fn spawn(&self, pid: u32, parent: u32, name: &str) {
         self.others.lock().unwrap().push(ProcessInfo { pid, parent, name: name.to_string() });
+    }
+
+    /// A running process that Windows reports a program path for.
+    fn spawn_from(&self, pid: u32, parent: u32, name: &str, image: &str) {
+        self.spawn(pid, parent, name);
+        self.images.lock().unwrap().insert(pid, image.to_string());
+    }
+
+    /// Install a game: a folder on disk and a record in the Preview Launcher's list.
+    fn install_game(&self, artifact: &str) -> PathBuf {
+        let dir = self.root.join("Games").join(artifact);
+        fs::create_dir_all(&dir).unwrap();
+        let record = json!({
+            "installationId": artifact, "complete": true, "dir": dir.to_string_lossy(), "namespace": "ns",
+            "itemId": format!("item-{artifact}"), "artifactId": artifact, "launchExecutable": "Game.exe",
+            "writtenAt": "2026-12-09T13:00:00Z",
+        });
+        let file = self.epic_data_dir().join("installations.jsonl");
+        fs::create_dir_all(self.epic_data_dir()).unwrap();
+        let mut text = fs::read_to_string(&file).unwrap_or_else(|_| "{\"version\":1}\n".to_string());
+        text.push_str(&format!("{record}\n"));
+        fs::write(&file, text).unwrap();
+        dir
+    }
+
+    fn opened(&self) -> Vec<String> {
+        self.opened.lock().unwrap().clone()
     }
 
     /// Is the process (other than the Launcher) still running?
@@ -133,10 +177,19 @@ impl Protector for Fake {
 }
 
 impl Platform for Fake {
+    fn executable_icon(&self, _exe: &Path) -> Option<Icon> {
+        self.icon.lock().unwrap().clone()
+    }
     fn read_token(&self) -> Option<Token> {
         self.token.lock().unwrap().clone()
     }
     fn write_token(&self, username: &str, blob_hex: &str) -> Result<()> {
+        if self.rejected_blob.lock().unwrap().as_deref() == Some(blob_hex) {
+            if *self.block_auth_on_reject.lock().unwrap() {
+                fs::write(self.epic_data_dir().join("auth"), "in the way").unwrap();
+            }
+            return Err(eam::error::Error::app("credential_write_failed", "Could not write the credential."));
+        }
         *self.token.lock().unwrap() = Some(Token { username: username.into(), blob_hex: blob_hex.into() });
         Ok(())
     }
@@ -157,6 +210,16 @@ impl Platform for Fake {
         }
         list.extend(self.others.lock().unwrap().iter().cloned());
         Ok(list)
+    }
+    fn process_image(&self, pid: u32) -> Option<String> {
+        self.images.lock().unwrap().get(&pid).cloned()
+    }
+    fn open_uri(&self, uri: &str) -> Result<()> {
+        if *self.open_fails.lock().unwrap() {
+            return Err(eam::error::Error::app("game_launcher_unregistered", "Nothing is registered for the address."));
+        }
+        self.opened.lock().unwrap().push(uri.to_string());
+        Ok(())
     }
     fn kill_process(&self, pid: u32, tree: bool) {
         self.killed.lock().unwrap().push((pid, tree));
@@ -1010,4 +1073,342 @@ fn a_switch_stops_when_the_old_session_cannot_be_moved_out_of_the_way() {
     let st = ok(app.call("state", &json!({})));
     assert_eq!(profile(&st, "Alice")["lastUsed"], Value::Null, "the switch is not recorded");
     assert_eq!(ok(app.call("status", &json!({})))["activeProfile"], json!("Bob"));
+}
+
+// ---- a switch that fails part-way ----------------------------------------------------------
+
+#[test]
+fn a_switch_that_cannot_write_the_credential_puts_the_old_account_back() {
+    let (_d, fake, app) = two_accounts();
+    *fake.running.lock().unwrap() = true;
+    let cache = fake.epic_data_dir().join("EBWebView/cache.bin");
+    fs::create_dir_all(cache.parent().unwrap()).unwrap();
+    fs::write(&cache, "BOB-CACHE").unwrap();
+    *fake.rejected_blob.lock().unwrap() = Some("a1a1".into());
+
+    assert_eq!(err_kind(switch(&app, "Alice")).0, "credential_write_failed");
+
+    assert_eq!(fake.session(), "SESSION-BOB");
+    assert_eq!(fs::read_to_string(&cache).unwrap(), "BOB-CACHE");
+    assert_eq!(fake.read_token().unwrap().blob_hex, "b2b2");
+    assert_eq!(*fake.starts.lock().unwrap(), 1, "the Launcher that was open is open again");
+    let st = ok(app.call("state", &json!({})));
+    assert_eq!(profile(&st, "Alice")["lastUsed"], Value::Null);
+}
+
+/// Replace the stored session of `name` with one whose second file cannot be decoded.
+fn damage_profile(fake: &Fake, name: &str) {
+    let payload = json!({ "cred": "a1a1", "files": { "auth/a.dat": "QUxJQ0U=", "auth/b.dat": "!!!" } });
+    let file = fake.data_dir().join("accounts.json");
+    let mut db: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    db["accounts"][name]["token_encrypted"] = json!(crypto::encrypt_open(fake, &payload.to_string()).unwrap());
+    fs::write(file, db.to_string()).unwrap();
+}
+
+#[test]
+fn a_damaged_profile_leaves_no_half_restored_session() {
+    let (_d, fake, app) = two_accounts();
+    damage_profile(&fake, "Alice");
+
+    err(switch(&app, "Alice"));
+
+    assert_eq!(fake.session(), "SESSION-BOB");
+    assert!(!fake.epic_data_dir().join("auth/a.dat").exists(), "nothing of Alice is left");
+    assert_eq!(fake.read_token().unwrap().blob_hex, "b2b2");
+}
+
+#[test]
+fn a_failed_switch_from_a_signed_out_launcher_leaves_it_signed_out() {
+    let (_d, fake, app) = two_accounts();
+    fake.sign_out();
+    damage_profile(&fake, "Alice");
+
+    err(switch(&app, "Alice"));
+
+    assert!(!fake.epic_data_dir().join("auth").exists());
+    assert!(fake.read_token().is_none());
+}
+
+#[test]
+fn a_session_that_cannot_be_put_back_is_reported_with_its_backup_folder() {
+    let (_d, fake, app) = two_accounts();
+    *fake.running.lock().unwrap() = true;
+    *fake.rejected_blob.lock().unwrap() = Some("a1a1".into());
+    *fake.block_auth_on_reject.lock().unwrap() = true;
+
+    let answer = switch(&app, "Alice");
+
+    assert_eq!(err_kind(answer.clone()).0, "rollback_failed");
+    let backup = PathBuf::from(answer["error"]["detail"].as_str().unwrap());
+    assert_eq!(fs::read_to_string(backup.join("auth/session.dat")).unwrap(), "SESSION-BOB");
+    assert_eq!(*fake.starts.lock().unwrap(), 0, "the Launcher stays closed on a broken session");
+}
+
+// ---- staying in the tray -------------------------------------------------------------------
+
+#[test]
+fn closing_to_the_tray_is_off_until_it_is_turned_on() {
+    let (_d, _fake, app) = setup();
+    assert!(!app.close_to_tray());
+    assert_eq!(ok(app.call("state", &json!({})))["settings"]["closeToTray"], json!(false));
+
+    let st = ok(app.call("settings", &json!({ "closeToTray": true })));
+
+    assert_eq!(st["settings"]["closeToTray"], json!(true));
+    assert_eq!(st["settings"]["launchAfterSwitch"], json!(true), "other settings are left alone");
+    assert!(app.close_to_tray());
+}
+
+#[test]
+fn quitting_can_wait_for_a_running_switch_to_finish() {
+    let (_d, fake, app) = two_accounts();
+    *fake.running.lock().unwrap() = true;
+    *fake.exit_delay.lock().unwrap() = Duration::from_millis(400);
+    let app = Arc::new(app);
+
+    let switching = {
+        let app = Arc::clone(&app);
+        std::thread::spawn(move || switch(&app, "Alice"))
+    };
+    std::thread::sleep(Duration::from_millis(150));
+    app.wait_idle();
+
+    assert_eq!(fake.session(), "SESSION-ALICE");
+    assert_eq!(fake.read_token().unwrap().blob_hex, "a1a1");
+    ok(switching.join().unwrap());
+}
+
+fn game_id(artifact: &str) -> String {
+    if artifact.contains(':') {
+        return artifact.to_string();
+    }
+    format!("ns:item-{artifact}:{artifact}")
+}
+
+/// Offer `games` for quick launch (artifact names or full ids) and pick one of them.
+fn choose_quick_game(app: &App, games: &[&str], chosen: Option<&str>) -> Value {
+    let games: Vec<String> = games.iter().map(|game| game_id(game)).collect();
+    let chosen = chosen.map(game_id);
+    ok(app.call("settings", &json!({ "quickGames": games, "quickGame": chosen })))
+}
+
+fn uri(artifact: &str) -> String {
+    format!("com.epicgames.launcher://apps/ns%3Aitem-{artifact}%3A{artifact}?action=launch&silent=true")
+}
+
+#[test]
+fn installed_games_are_listed_from_the_launchers_file() {
+    let (_d, fake, app) = setup();
+    assert_eq!(ok(app.call("games", &json!({}))), json!([]));
+    fake.install_game("Zeta");
+    fake.install_game("Alpha");
+    let games = ok(app.call("games", &json!({})));
+    assert_eq!(games, json!([{ "id": game_id("Alpha"), "name": "Alpha", "icon": null }, { "id": game_id("Zeta"), "name": "Zeta", "icon": null }]));
+}
+
+#[test]
+fn a_games_icon_is_sent_as_a_png() {
+    let (_d, fake, app) = setup();
+    fake.install_game("Alpha");
+    *fake.icon.lock().unwrap() = Some(Icon { width: 1, height: 1, rgba: vec![255, 0, 0, 255] });
+    let games = ok(app.call("games", &json!({})));
+    assert!(games[0]["icon"].as_str().unwrap().starts_with("data:image/png;base64,iVBORw0KGgo"), "{games}");
+}
+
+#[test]
+fn the_quick_games_are_kept_and_only_an_offered_one_can_be_chosen() {
+    let (_d, _fake, app) = setup();
+    let st = ok(app.call("settings", &json!({ "quickGames": ["a", "b", "a", ""], "quickGame": "b" })));
+    assert_eq!(st["settings"]["quickGames"], json!(["a", "b"]));
+    assert_eq!(st["settings"]["quickGame"], json!("b"));
+
+    let st = ok(app.call("settings", &json!({ "quickGame": "zzz" })));
+    assert_eq!(st["settings"]["quickGame"], Value::Null, "not one of the offered games");
+
+    ok(app.call("settings", &json!({ "quickGames": ["a", "b"], "quickGame": "a" })));
+    let st = ok(app.call("settings", &json!({ "quickGames": ["b"] })));
+    assert_eq!(st["settings"]["quickGame"], Value::Null, "taking a game off the list unchooses it");
+
+    let st = ok(app.call("settings", &json!({ "launchAfterSwitch": false })));
+    assert_eq!(st["settings"]["quickGames"], json!(["b"]), "other settings leave it alone");
+}
+
+#[test]
+fn a_quick_switch_asks_before_closing_a_game_left_running() {
+    let (_d, fake, app) = two_accounts();
+    let exe = fake.install_game("Alpha").join("Game.exe").to_string_lossy().into_owned();
+    choose_quick_game(&app, &["Alpha"], Some("Alpha"));
+    fake.spawn_from(3950, 99, "Game.exe", &exe);
+
+    let answer = switch(&app, "Alice");
+    assert_eq!(err_kind(answer.clone()).0, "game_running");
+    assert_eq!(answer["error"]["detail"], json!("Alpha"));
+    assert!(fake.alive(3950) && fake.killed().is_empty());
+    assert_eq!(fake.session(), "SESSION-BOB");
+}
+
+#[test]
+fn with_the_question_turned_off_a_quick_switch_closes_the_game_straight_away() {
+    let (_d, fake, app) = two_accounts();
+    let exe = fake.install_game("Alpha").join("Game.exe").to_string_lossy().into_owned();
+    let state = choose_quick_game(&app, &["Alpha"], Some("Alpha"));
+    assert_eq!(state["settings"]["confirmGameClose"], json!(true));
+    ok(app.call("settings", &json!({ "confirmGameClose": false })));
+    fake.spawn_from(3955, 99, "Game.exe", &exe);
+
+    ok(switch(&app, "Alice"));
+
+    assert!(!fake.alive(3955));
+    assert_eq!(fake.opened(), vec![uri("Alpha")]);
+}
+
+#[test]
+fn keeping_a_running_quick_game_switches_without_starting_it_again() {
+    let (_d, fake, app) = two_accounts();
+    let exe = fake.install_game("Alpha").join("Game.exe").to_string_lossy().into_owned();
+    choose_quick_game(&app, &["Alpha"], Some("Alpha"));
+    fake.spawn_from(3960, 99, "Game.exe", &exe);
+
+    ok(switch_with_game(&app, "Alice", "keep"));
+
+    assert!(fake.alive(3960));
+    assert!(fake.opened().is_empty());
+    assert_eq!(fake.session(), "SESSION-ALICE");
+}
+
+#[test]
+fn switching_with_a_quick_game_closes_the_old_one_and_starts_the_new_one() {
+    let (_d, fake, app) = two_accounts();
+    let dir = fake.install_game("Alpha");
+    choose_quick_game(&app, &["Alpha"], Some("Alpha"));
+    fake.launcher_with_helpers();
+    fake.game_started_from_launcher();
+
+    ok(switch_with_game(&app, "Alice", "close"));
+
+    assert!(!fake.alive(3000) && !fake.alive(3001), "the old game is gone");
+    assert_eq!(fake.session(), "SESSION-ALICE");
+    assert_eq!(fake.opened(), vec![uri("Alpha")]);
+    assert_eq!(*fake.starts.lock().unwrap(), 0, "the game's address starts the Launcher itself");
+    assert!(dir.exists());
+}
+
+#[test]
+fn a_game_left_running_by_an_earlier_switch_is_found_by_its_folder() {
+    let (_d, fake, app) = two_accounts();
+    let dir = fake.install_game("Alpha");
+    choose_quick_game(&app, &["Alpha"], Some("Alpha"));
+    let exe = dir.join("Binaries").join("Game.exe").to_string_lossy().into_owned();
+    // Its parent, the old Launcher, is gone.
+    fake.spawn_from(3700, 99, "Game.exe", &exe);
+    fake.spawn_from(3701, 3700, "Helper.exe", "C:\\Windows\\helper.exe");
+
+    ok(switch_with_game(&app, "Alice", "close"));
+
+    assert!(!fake.alive(3700) && !fake.alive(3701), "the game and what it started are closed");
+    assert_eq!(fake.opened(), vec![uri("Alpha")]);
+}
+
+#[test]
+fn a_game_in_another_folder_is_left_alone() {
+    let (_d, fake, app) = two_accounts();
+    fake.install_game("Alpha");
+    fake.install_game("Beta");
+    choose_quick_game(&app, &["Alpha"], Some("Alpha"));
+    let beta = fake.root.join("Games").join("Beta").join("Game.exe").to_string_lossy().into_owned();
+    fake.spawn_from(3800, 99, "Game.exe", &beta);
+    fake.spawn_from(3801, 99, "Game.exe", "C:\\elsewhere\\Game.exe");
+    fake.spawn(3802, 99, "no-path.exe");
+
+    ok(switch(&app, "Alice"));
+
+    assert!(fake.alive(3800) && fake.alive(3801) && fake.alive(3802));
+}
+
+#[test]
+fn every_offered_game_is_closed_not_only_the_chosen_one() {
+    let (_d, fake, app) = two_accounts();
+    fake.install_game("Alpha");
+    let beta = fake.install_game("Beta").join("Game.exe").to_string_lossy().into_owned();
+    choose_quick_game(&app, &["Alpha", "Beta"], Some("Alpha"));
+    fake.spawn_from(3900, 99, "Game.exe", &beta);
+
+    ok(switch_with_game(&app, "Alice", "close"));
+
+    assert!(!fake.alive(3900), "the game chosen before is still one of the offered ones");
+    assert_eq!(fake.opened(), vec![uri("Alpha")]);
+}
+
+#[test]
+fn without_a_quick_game_nothing_changes() {
+    let (_d, fake, app) = two_accounts();
+    let dir = fake.install_game("Alpha");
+    choose_quick_game(&app, &["Alpha"], None);
+    fake.spawn_from(3700, 99, "Game.exe", &dir.join("Game.exe").to_string_lossy());
+    fake.launcher_with_helpers();
+    fake.game_started_from_launcher();
+
+    let (code, _) = err_kind(switch(&app, "Alice"));
+    assert_eq!(code, "game_running", "the game is still asked about");
+    ok(switch_with_game(&app, "Alice", "keep"));
+
+    assert!(fake.alive(3000) && fake.alive(3700), "nothing is closed on its own");
+    assert!(fake.opened().is_empty());
+    assert_eq!(*fake.starts.lock().unwrap(), 1, "the Launcher is started as before");
+}
+
+#[test]
+fn a_chosen_game_that_is_gone_warns_and_falls_back_to_the_launcher() {
+    let (_d, fake, app) = two_accounts();
+    choose_quick_game(&app, &["ns:item-Gone:Gone"], Some("ns:item-Gone:Gone"));
+    fake.launcher_with_helpers();
+    fake.game_started_from_launcher();
+
+    let (code, _) = err_kind(switch(&app, "Alice"));
+    assert_eq!(code, "game_running", "no game to restart, so the running one is asked about");
+    let st = ok(switch_with_game(&app, "Alice", "keep"));
+
+    assert_eq!(st["warnings"][0]["code"], json!("game_not_found"));
+    assert_eq!(*fake.starts.lock().unwrap(), 1);
+    assert!(fake.opened().is_empty());
+}
+
+#[test]
+fn a_game_that_cannot_be_started_is_a_warning_and_the_switch_still_counts() {
+    let (_d, fake, app) = two_accounts();
+    fake.install_game("Alpha");
+    choose_quick_game(&app, &["Alpha"], Some("Alpha"));
+    *fake.open_fails.lock().unwrap() = true;
+
+    let st = ok(switch(&app, "Alice"));
+
+    assert_eq!(fake.session(), "SESSION-ALICE");
+    assert_eq!(st["warnings"][0]["code"], json!("game_launch_failed"));
+    assert_eq!(st["warnings"][0]["error"]["code"], json!("game_launcher_unregistered"));
+    assert_eq!(*fake.starts.lock().unwrap(), 1, "the Launcher is opened instead");
+    assert_eq!(profile(&st, "Alice")["lastUsed"].is_string(), true);
+}
+
+#[test]
+fn a_quick_game_starts_even_when_opening_the_launcher_after_a_switch_is_off() {
+    let (_d, fake, app) = two_accounts();
+    fake.install_game("Alpha");
+    choose_quick_game(&app, &["Alpha"], Some("Alpha"));
+    ok(app.call("settings", &json!({ "launchAfterSwitch": false })));
+
+    ok(switch(&app, "Alice"));
+
+    assert_eq!(fake.opened(), vec![uri("Alpha")]);
+    assert_eq!(*fake.starts.lock().unwrap(), 0);
+}
+
+#[test]
+fn a_failed_switch_does_not_start_a_game() {
+    let (_d, fake, app) = two_accounts();
+    fake.install_game("Alpha");
+    choose_quick_game(&app, &["Alpha"], Some("Alpha"));
+    *fake.rejected_blob.lock().unwrap() = Some("a1a1".into());
+
+    assert!(!switch(&app, "Alice")["ok"].as_bool().unwrap());
+    assert!(fake.opened().is_empty());
 }

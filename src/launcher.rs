@@ -7,6 +7,7 @@
 //! on purpose.
 
 use crate::error::{Error, Result};
+use crate::games;
 use crate::platform::{Platform, ProcessInfo};
 use std::collections::HashSet;
 
@@ -102,6 +103,11 @@ pub fn taskkill_args(pid: u32, tree: bool) -> Vec<String> {
     args
 }
 
+/// The question about running games, for the UI to put to the user.
+pub fn game_running(names: String) -> Error {
+    Error::app_detail("game_running", format!("A game started by the Launcher is running: {names}."), names)
+}
+
 /// Close the Launcher so its session folders can be changed.
 ///
 /// * Nothing is closed when a game is running and `choice` is [`GameChoice::Ask`]: the call
@@ -115,12 +121,7 @@ pub fn close(platform: &dyn Platform, choice: GameChoice) -> Result<()> {
         return Ok(());
     }
     if !tree.games.is_empty() && choice == GameChoice::Ask {
-        let names = tree.game_names();
-        return Err(Error::app_detail(
-            "game_running",
-            format!("A game started by the Launcher is running: {names}."),
-            names,
-        ));
+        return Err(game_running(tree.game_names()));
     }
 
     for pid in &tree.launchers {
@@ -135,6 +136,27 @@ pub fn close(platform: &dyn Platform, choice: GameChoice) -> Result<()> {
         }
     }
     platform.wait_launcher_exit();
+    Ok(())
+}
+
+/// The processes whose program sits in one of the game folders `dirs`.
+///
+/// A game left running by an earlier switch outlived the Launcher that started it, so nothing the
+/// Launcher's process tree reaches leads to it any more. Its program still sits in the game folder.
+pub fn processes_in(platform: &dyn Platform, dirs: &[&str]) -> Result<Vec<u32>> {
+    if dirs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let own = std::process::id();
+    let inside = |pid| platform.process_image(pid).is_some_and(|image| dirs.iter().any(|dir| games::is_inside(&image, dir)));
+    Ok(platform.processes()?.into_iter().map(|process| process.pid).filter(|&pid| pid != own && inside(pid)).collect())
+}
+
+/// Close everything that runs from one of the game folders `dirs`, with what it started.
+pub fn close_in_folders(platform: &dyn Platform, dirs: &[&str]) -> Result<()> {
+    for pid in processes_in(platform, dirs)? {
+        platform.kill_process(pid, true);
+    }
     Ok(())
 }
 

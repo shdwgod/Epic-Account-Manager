@@ -3,10 +3,11 @@
 
 use crate::crypto;
 use crate::error::{Error, Result};
+use crate::games::{self, InstalledGame};
 use crate::launcher::{self, GameChoice};
-use crate::model::{Db, Opened, Profile};
-use crate::platform::Platform;
-use crate::snapshot;
+use crate::model::{Db, Opened, Profile, Token};
+use crate::platform::{Icon, Platform};
+use crate::snapshot::{self, Cleared};
 use crate::store::Store;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
@@ -14,10 +15,20 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 
 const MAX_IMAGE_BYTES: u64 = 15 * 1024 * 1024;
+const MAX_QUICK_GAMES: usize = 50;
 const MAX_AVATAR_LEN: usize = 500_000;
-const AVATAR_PREFIX: &str = "data:image/png;base64,";
+const PNG_PREFIX: &str = "data:image/png;base64,";
 const LEGACY_PASSWORD_PROFILE: &str =
     "This profile was saved with a password by an older version. Sign in to that account and save it again.";
+
+/// What the quick launch setting means right now.
+struct QuickGame {
+    /// A game is chosen, whether or not it is still installed.
+    chosen: bool,
+    game: Option<InstalledGame>,
+    /// Every offered game that is installed.
+    offered: Vec<InstalledGame>,
+}
 
 pub struct App {
     platform: Arc<dyn Platform>,
@@ -26,6 +37,17 @@ pub struct App {
     /// it and writes it back, so two at once would lose one of the changes (a rename made while
     /// a switch is closing the Launcher, for instance).
     ops: Mutex<()>,
+}
+
+fn png_data_url(icon: &Icon) -> Option<String> {
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, icon.width, icon.height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().ok()?;
+    writer.write_image_data(&icon.rgba).ok()?;
+    writer.finish().ok()?;
+    Some(format!("{PNG_PREFIX}{}", STANDARD.encode(bytes)))
 }
 
 fn arg_str<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -76,6 +98,15 @@ impl App {
         self.ops.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    pub fn close_to_tray(&self) -> bool {
+        self.store.load().is_ok_and(|db| db.settings.close_to_tray)
+    }
+
+    /// Exiting in the middle of a switch would leave the Launcher with half a session.
+    pub fn wait_idle(&self) {
+        drop(self.wait_lock());
+    }
+
     /// Run one command by name. Never panics on bad input; always returns an envelope.
     pub fn call(&self, cmd: &str, arg: &Value) -> Value {
         envelope(self.dispatch(cmd, arg))
@@ -107,6 +138,7 @@ impl App {
                 self.start_epic(&self.store.load()?)?;
                 Ok(json!(true))
             }
+            "games" => Ok(self.games()),
             "openDataFolder" => {
                 std::fs::create_dir_all(self.store.dir())?;
                 self.platform.open_folder(self.store.dir())?;
@@ -134,6 +166,34 @@ impl App {
         self.platform.start_epic(&exe)
     }
 
+    fn installed_games(&self) -> Vec<InstalledGame> {
+        games::discover(&self.platform.epic_data_dir(), self.platform.classic_installed_file().as_deref())
+    }
+
+    /// The games Settings and the tray can offer.
+    fn games(&self) -> Value {
+        let games = self.installed_games().into_iter().map(|game| {
+            let icon = game.exe.as_deref().and_then(|exe| self.platform.executable_icon(exe));
+            json!({ "id": game.id, "name": game.name, "icon": icon.as_ref().and_then(png_data_url) })
+        });
+        Value::Array(games.collect())
+    }
+
+    /// The game to start after a switch: the chosen one, when it is offered and still installed.
+    /// Every offered game comes along, for finding one an earlier switch left running.
+    fn quick_game(&self, db: &Db) -> QuickGame {
+        let Some(chosen) = db.settings.quick_game.as_ref().filter(|id| db.settings.quick_games.contains(id)) else {
+            return QuickGame { chosen: false, game: None, offered: Vec::new() };
+        };
+        let installed = self.installed_games();
+        let offered: Vec<InstalledGame> = installed.into_iter().filter(|game| db.settings.quick_games.contains(&game.id)).collect();
+        QuickGame { chosen: true, game: offered.iter().find(|game| &game.id == chosen).cloned(), offered }
+    }
+
+    fn is_running(&self, game: &InstalledGame) -> Result<bool> {
+        Ok(!launcher::processes_in(&*self.platform, &[game.dir.as_str()])?.is_empty())
+    }
+
     fn public_state(&self, db: &Db) -> Value {
         let mut profiles: Vec<(&String, &Profile)> = db.accounts.iter().collect();
         profiles.sort_by_key(|(name, _)| name.to_lowercase());
@@ -150,6 +210,7 @@ impl App {
                     "legacy": p.v != 4,
                     "pinned": p.pinned,
                     "hue": p.hue,
+                    "note": p.note,
                 })
             })
             .collect();
@@ -158,6 +219,10 @@ impl App {
             "profiles": profiles,
             "settings": {
                 "launchAfterSwitch": db.settings.launch_after_switch,
+                "closeToTray": db.settings.close_to_tray,
+                "confirmGameClose": db.settings.confirm_game_close,
+                "quickGames": db.settings.quick_games,
+                "quickGame": db.settings.quick_game,
                 "epicPath": db.settings.epic_path,
                 "resolvedEpicPath": self.epic_path(db).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
             }
@@ -298,6 +363,7 @@ impl App {
                     avatar: previous.as_ref().and_then(|profile| profile.avatar.clone()),
                     pinned: previous.as_ref().is_some_and(|profile| profile.pinned),
                     hue: previous.as_ref().and_then(|profile| profile.hue),
+                    note: previous.as_ref().map(|profile| profile.note.clone()).unwrap_or_default(),
                 },
             );
             db.settings.active_profile = Some(name.clone());
@@ -323,28 +389,55 @@ impl App {
         let files = opened.files.unwrap_or_default();
 
         let was_running = self.platform.epic_running();
-        launcher::close(&*self.platform, game_choice(arg))?;
-        let failed = snapshot::clear_session(&self.platform.epic_data_dir(), self.store.dir());
-        if snapshot::auth_left_behind(&failed) {
-            // The old session is still in place, so writing the new one on top of it would mix the
-            // two. Nothing has been written yet: stop here and give the user their Launcher back.
-            if was_running {
-                let _ = self.start_epic(&db);
+        let quick = self.quick_game(&db);
+        let mut choice = game_choice(arg);
+        if quick.game.is_some() && choice == GameChoice::Ask && !db.settings.confirm_game_close {
+            choice = GameChoice::Close;
+        }
+        // The Launcher's own check cannot see a game an earlier switch left running, so ask about it here.
+        if quick.game.is_some() && choice == GameChoice::Ask {
+            let mut running = Vec::new();
+            for game in &quick.offered {
+                if self.is_running(game)? {
+                    running.push(game.name.as_str());
+                }
             }
-            let detail = failed.join(", ");
+            if !running.is_empty() {
+                return Err(launcher::game_running(running.join(", ")));
+            }
+        }
+        launcher::close(&*self.platform, choice)?;
+        if quick.game.is_some() && choice == GameChoice::Close {
+            let dirs: Vec<&str> = quick.offered.iter().map(|game| game.dir.as_str()).collect();
+            launcher::close_in_folders(&*self.platform, &dirs)?;
+        }
+        let epic_dir = self.platform.epic_data_dir();
+        let previous_token = self.platform.read_token();
+        let cleared = snapshot::clear_session(&epic_dir, self.store.dir());
+        if snapshot::auth_left_behind(&cleared.failed) {
+            // The old session is still in place, so writing the new one on top of it would mix the
+            // two. Stop here and give the user their Launcher back.
+            let detail = cleared.failed.join(", ");
+            self.roll_back(&db, &cleared, previous_token, was_running)?;
             return Err(Error::app_detail(
                 "session_locked",
                 format!("The Launcher's session files are still in use ({detail}), so nothing was changed. Make sure the Launcher is closed completely and try again."),
                 detail,
             ));
         }
-        match opened.cred.as_deref() {
-            Some(blob) => self.platform.write_token(prof.credential_username.as_deref().unwrap_or("credentials"), blob)?,
-            // A session sealed in auth.json has no credential. The previous account's entry must
-            // not outlive the switch, or the Launcher could sign in with it instead.
-            None => self.platform.delete_token()?,
+        let written = (|| {
+            match opened.cred.as_deref() {
+                Some(blob) => self.platform.write_token(prof.credential_username.as_deref().unwrap_or("credentials"), blob)?,
+                // A session sealed in auth.json has no credential. The previous account's entry must
+                // not outlive the switch, or the Launcher could sign in with it instead.
+                None => self.platform.delete_token()?,
+            }
+            snapshot::restore(&epic_dir, &files)
+        })();
+        if let Err(error) = written {
+            self.roll_back(&db, &cleared, previous_token, was_running)?;
+            return Err(error);
         }
-        snapshot::restore(&self.platform.epic_data_dir(), &files)?;
 
         if let Some(entry) = db.accounts.get_mut(&name) {
             entry.last_used = Some(now_str());
@@ -352,14 +445,26 @@ impl App {
         db.settings.active_profile = Some(name);
         self.store.save(&db)?;
 
-        // The session is already switched at this point, so a launcher that cannot be
+        // The session is already switched at this point, so a game or a launcher that cannot be
         // started is reported as a warning, not as a failed switch.
-        let launch_error = if db.settings.launch_after_switch { self.start_epic(&db).err() } else { None };
+        let mut warnings = Vec::new();
+        let mut game_started = false;
+        if quick.chosen {
+            match &quick.game {
+                // The user kept it running, so starting it again would only get in the way.
+                Some(game) if choice == GameChoice::Keep && self.is_running(game).unwrap_or(false) => {}
+                Some(game) => match self.platform.open_uri(&game.uri) {
+                    Ok(()) => game_started = true,
+                    Err(e) => warnings.push(json!({ "code": "game_launch_failed", "error": e.to_value() })),
+                },
+                None => warnings.push(json!({ "code": "game_not_found" })),
+            }
+        }
+        let launch_error = if !game_started && db.settings.launch_after_switch { self.start_epic(&db).err() } else { None };
 
         let mut state = self.public_state(&db);
-        let mut warnings = Vec::new();
-        if !failed.is_empty() {
-            warnings.push(json!({ "code": "clear_failed", "items": failed.join(", ") }));
+        if !cleared.failed.is_empty() {
+            warnings.push(json!({ "code": "clear_failed", "items": cleared.failed.join(", ") }));
         }
         if let Some(e) = launch_error {
             warnings.push(json!({ "code": "launch_failed", "error": e.to_value() }));
@@ -369,6 +474,27 @@ impl App {
             state["warnings"] = Value::Array(warnings);
         }
         Ok(state)
+    }
+
+    /// Undo a switch that cannot be finished. The Launcher is only reopened on a whole session.
+    fn roll_back(&self, db: &Db, cleared: &Cleared, token: Option<Token>, was_running: bool) -> Result<()> {
+        let session = cleared.undo(&self.platform.epic_data_dir()).map_err(Error::from);
+        let credential = match token {
+            Some(token) => self.platform.write_token(&token.username, &token.blob_hex),
+            None => self.platform.delete_token(),
+        };
+        if session.and(credential).is_err() {
+            let backup = cleared.backup.to_string_lossy().into_owned();
+            return Err(Error::app_detail(
+                "rollback_failed",
+                format!("The switch failed and the previous session could not be restored. It is kept in {backup}."),
+                backup,
+            ));
+        }
+        if was_running {
+            let _ = self.start_epic(db);
+        }
+        Ok(())
     }
 
     fn rename(&self, arg: &Value) -> Result<Value> {
@@ -414,8 +540,32 @@ impl App {
         if let Some(b) = patch.get("launchAfterSwitch").and_then(Value::as_bool) {
             db.settings.launch_after_switch = b;
         }
+        if let Some(b) = patch.get("closeToTray").and_then(Value::as_bool) {
+            db.settings.close_to_tray = b;
+        }
+        if let Some(b) = patch.get("confirmGameClose").and_then(Value::as_bool) {
+            db.settings.confirm_game_close = b;
+        }
         if let Some(s) = patch.get("epicPath").and_then(Value::as_str) {
             db.settings.epic_path = s.to_string();
+        }
+        if let Some(list) = patch.get("quickGames").and_then(Value::as_array) {
+            let mut ids: Vec<String> = Vec::new();
+            for id in list.iter().filter_map(Value::as_str).filter(|id| !id.is_empty()) {
+                if !ids.iter().any(|known| known == id) && ids.len() < MAX_QUICK_GAMES {
+                    ids.push(id.to_string());
+                }
+            }
+            db.settings.quick_games = ids;
+        }
+        match patch.get("quickGame") {
+            Some(Value::Null) => db.settings.quick_game = None,
+            Some(Value::String(id)) => db.settings.quick_game = Some(id.clone()),
+            _ => {}
+        }
+        // Only an offered game can be the chosen one.
+        if db.settings.quick_game.as_ref().is_some_and(|id| !db.settings.quick_games.contains(id)) {
+            db.settings.quick_game = None;
         }
         self.store.save(&db)?;
         Ok(self.public_state(&db))
@@ -449,6 +599,10 @@ impl App {
                 Some(h) if h < 360 => entry.hue = Some(h as u16),
                 _ => return Err(Error::app("color_invalid", "Invalid color.")),
             },
+        }
+        if let Some(value) = arg.get("note").and_then(Value::as_str) {
+            let note: String = value.chars().filter(|c| !c.is_control()).take(80).collect();
+            entry.note = note.trim().to_string();
         }
         self.store.save(&db)?;
         Ok(self.public_state(&db))
@@ -500,6 +654,6 @@ fn migrate_legacy_data(platform: &dyn Platform, store: &Store) {
 }
 
 fn valid_avatar(s: &str) -> bool {
-    let Some(body) = s.strip_prefix(AVATAR_PREFIX) else { return false };
+    let Some(body) = s.strip_prefix(PNG_PREFIX) else { return false };
     !body.is_empty() && s.len() <= MAX_AVATAR_LEN && body.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
 }
