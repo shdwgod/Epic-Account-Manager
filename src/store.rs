@@ -66,7 +66,7 @@ mod tests {
     use crate::model::Profile;
 
     fn profile() -> Profile {
-        Profile { v: 4, username: "u".into(), credential_username: None, token_encrypted: "ab".into(), saved: Some("2026-01-01 10:00".into()), last_used: None, avatar: None, pinned: false, hue: None, note: String::new() }
+        Profile { v: 4, username: "u".into(), credential_username: None, token_encrypted: "ab".into(), saved: Some("2026-01-01 10:00".into()), last_used: None, avatar: None, pinned: false, hue: None, note: "Main account".into() }
     }
 
     #[test]
@@ -86,6 +86,7 @@ mod tests {
         s.save(&db).unwrap();
         let back = s.load().unwrap();
         assert_eq!(back.accounts["Main"].username, "u");
+        assert_eq!(back.accounts["Main"].note, "Main account");
         assert!(!d.path().join("accounts.json.tmp").exists());
     }
 
