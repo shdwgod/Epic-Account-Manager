@@ -111,13 +111,13 @@ function render() {
       el('div', { class: 'heading' }, text.accounts || ''),
       el('div', { class: 'list' }, ...model.accounts.map((account, index) => accountRow(account, index, text))));
   }
+  if (model.games?.length) parts.push(launchBar(text));
   parts.push(
     el('div', { class: 'divider' }),
     el('div', { class: 'actions' },
       actionRow('add', 'plus', text.add || 'Add account'),
       actionRow('settings', 'gear', text.settings || 'Settings'),
       actionRow('quit', 'power', model.quit || 'Quit', ' quit')));
-  if (model.games?.length) parts.push(launchBar(text));
   panel.replaceChildren(...parts);
   const segments = panel.querySelector('.segments');
   if (segments) thumbOn(segments);
