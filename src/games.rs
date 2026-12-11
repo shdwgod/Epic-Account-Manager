@@ -2,8 +2,7 @@
 //!
 //! The Preview Launcher lists its installations in `installations.jsonl` next to the session
 //! folder: JSON Lines, a metadata line first and then one record per write. The file is a log, so
-//! the same installation appears many times and only its newest complete record counts. The
-//! classic Launcher keeps a plain JSON list in `LauncherInstalled.dat`.
+//! the same installation appears many times and only its newest complete record counts.
 
 use chrono::{DateTime, FixedOffset};
 use serde::Deserialize;
@@ -23,7 +22,7 @@ pub struct InstalledGame {
     /// The installation folder as the Launcher recorded it.
     pub dir: String,
     pub uri: String,
-    /// The program that starts the game, for its icon. The classic list does not record it.
+    /// The program that starts the game, for its icon.
     pub exe: Option<PathBuf>,
 }
 
@@ -39,22 +38,6 @@ struct Record {
     launch_executable: Option<String>,
     parent_installation_id: Option<String>,
     written_at: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct ClassicList {
-    #[serde(default)]
-    installation_list: Vec<ClassicEntry>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct ClassicEntry {
-    install_location: Option<String>,
-    namespace_id: Option<String>,
-    item_id: Option<String>,
-    artifact_id: Option<String>,
 }
 
 fn text(value: &Option<String>) -> &str {
@@ -167,16 +150,6 @@ pub fn parse_installations(contents: &str) -> Vec<InstalledGame> {
     unique_sorted(records.into_iter().filter_map(|(_, record)| record.into_game()))
 }
 
-/// Launchable games from the classic Launcher's `LauncherInstalled.dat`.
-pub fn parse_classic(contents: &str) -> Vec<InstalledGame> {
-    let Ok(list) = serde_json::from_str::<ClassicList>(contents.trim_start_matches('\u{feff}')) else {
-        return Vec::new();
-    };
-    unique_sorted(list.installation_list.iter().filter_map(|entry| {
-        game(text(&entry.namespace_id), text(&entry.item_id), text(&entry.artifact_id), text(&entry.install_location))
-    }))
-}
-
 fn unique_sorted(games: impl Iterator<Item = InstalledGame>) -> Vec<InstalledGame> {
     let mut seen = std::collections::HashSet::new();
     let mut games: Vec<InstalledGame> = games.filter(|game| seen.insert(game.id.clone())).collect();
@@ -184,15 +157,11 @@ fn unique_sorted(games: impl Iterator<Item = InstalledGame>) -> Vec<InstalledGam
     games
 }
 
-/// Every installed game: the Preview Launcher's list first, then whatever only the classic one
-/// knows. Games whose folder is gone are left out.
-pub fn discover(epic_data_dir: &Path, classic_file: Option<&Path>) -> Vec<InstalledGame> {
-    let read = |path: &Path| fs::read_to_string(path).unwrap_or_default();
-    let mut games = parse_installations(&read(&epic_data_dir.join(INSTALLATIONS_FILE)));
-    if let Some(classic) = classic_file {
-        let known: std::collections::HashSet<String> = games.iter().map(|game| game.id.clone()).collect();
-        games.extend(parse_classic(&read(classic)).into_iter().filter(|game| !known.contains(&game.id)));
-    }
+/// Installed games from the Preview Launcher's list. Games whose folder is gone are left out.
+pub fn discover(epic_data_dir: &Path) -> Vec<InstalledGame> {
+    let path = epic_data_dir.join(INSTALLATIONS_FILE);
+    let contents = fs::read_to_string(path).unwrap_or_default();
+    let mut games = parse_installations(&contents);
     games.retain(|game| Path::new(&game.dir).is_dir());
     games.sort_by_key(|game| game.name.to_lowercase());
     games
@@ -390,27 +359,7 @@ mod tests {
     }
 
     #[test]
-    fn classic_entries_become_games() {
-        let dat = json!({ "InstallationList": [
-            { "InstallLocation": "C:\\Program Files\\Epic Games\\Fortnite", "NamespaceId": "fn", "ItemId": "i1", "ArtifactId": "Fortnite", "AppVersion": "1" },
-            { "InstallLocation": "", "NamespaceId": "x", "ItemId": "y", "ArtifactId": "Z" },
-            { "InstallLocation": "C:\\G\\NoIds", "NamespaceId": "x" },
-        ] })
-        .to_string();
-        let games = parse_classic(&dat);
-        assert_eq!(games.len(), 1);
-        assert_eq!(games[0].id, "fn:i1:Fortnite");
-        assert_eq!(games[0].name, "Fortnite");
-    }
-
-    #[test]
-    fn a_damaged_classic_file_gives_no_games() {
-        assert!(parse_classic("nonsense").is_empty());
-        assert!(parse_classic("{}").is_empty());
-    }
-
-    #[test]
-    fn only_folders_that_exist_are_listed_and_preview_wins_over_classic() {
+    fn only_existing_preview_installations_are_listed() {
         let root = tempfile::tempdir().unwrap();
         let epic = root.path().join("epic");
         fs::create_dir_all(&epic).unwrap();
@@ -418,22 +367,14 @@ mod tests {
         fs::create_dir_all(&there).unwrap();
         let gone = root.path().join("Games").join("Gone");
         let dir_of = |path: &Path| path.to_string_lossy().into_owned();
-
         let lines = [
             record("A", "2026-12-09T13:00:00Z", json!({ "artifactId": "There", "dir": dir_of(&there) })),
             record("B", "2026-12-09T13:00:00Z", json!({ "artifactId": "Gone", "dir": dir_of(&gone) })),
         ];
         fs::write(epic.join(INSTALLATIONS_FILE), file(&lines)).unwrap();
-        let classic = root.path().join("LauncherInstalled.dat");
-        let dat = json!({ "InstallationList": [
-            { "InstallLocation": dir_of(&there), "NamespaceId": "fn", "ItemId": "4fe75bbc5a674f4f9b356b5c90567da5", "ArtifactId": "There" },
-            { "InstallLocation": dir_of(&there), "NamespaceId": "other", "ItemId": "o", "ArtifactId": "Classic" },
-        ] });
-        fs::write(&classic, dat.to_string()).unwrap();
-
-        let games = discover(&epic, Some(&classic));
+        let games = discover(&epic);
         let ids: Vec<&str> = games.iter().map(|game| game.id.as_str()).collect();
-        assert_eq!(ids, ["fn:4fe75bbc5a674f4f9b356b5c90567da5:There", "other:o:Classic"]);
-        assert!(discover(&root.path().join("nothing"), None).is_empty());
+        assert_eq!(ids, ["fn:4fe75bbc5a674f4f9b356b5c90567da5:There"]);
+        assert!(discover(&root.path().join("nothing")).is_empty());
     }
 }
