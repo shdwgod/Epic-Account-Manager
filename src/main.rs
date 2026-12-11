@@ -1,6 +1,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(windows)]
+mod popup;
+#[cfg(windows)]
 mod shell;
 
 #[cfg(windows)]

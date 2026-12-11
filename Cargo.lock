@@ -500,6 +500,7 @@ version = "2.3.5"
 dependencies = [
  "base64",
  "chrono",
+ "png",
  "raw-window-handle",
  "rfd",
  "serde",

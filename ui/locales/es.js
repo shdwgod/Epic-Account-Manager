@@ -83,6 +83,8 @@ window.LOCALES.es = {
     "choose": "Elegir imagen…",
     "remove": "Quitar imagen",
     "color": "Color",
+    "note": "Nota de la cuenta",
+    "notePlaceholder": "p. ej. Daily, Smurf, Ranked grind",
     "auto": "Auto",
     "confirm": "Guardar cambios",
     "done": "Perfil actualizado",
@@ -109,6 +111,8 @@ window.LOCALES.es = {
     "general": "General",
     "launch": "Abrir Epic Games Launcher al cambiar de cuenta",
     "launchText": "Inicia el Launcher con la nueva cuenta ya conectada.",
+    "tray": "Seguir en la bandeja del sistema",
+    "trayText": "Al cerrar la ventana solo se oculta. Cambia de cuenta o sal desde el icono de la bandeja.",
     "order": "Ordenar cuentas por",
     "orderText": "Las cuentas fijadas siempre aparecen delante.",
     "launcherSection": "Epic Games Launcher",
@@ -126,7 +130,26 @@ window.LOCALES.es = {
     "dataText": "Solo se guardan en este PC y las protege Windows.",
     "openData": "Abrir carpeta",
     "language": "Idioma",
-    "languageText": "Idioma de la interfaz. Los nombres de las cuentas no cambian."
+    "languageText": "Idioma de la interfaz. Los nombres de las cuentas no cambian.",
+    "gamesSection": "Juegos de inicio rápido",
+    "gamesHelp": "Se ofrecen en la ventana principal y en el menú de la bandeja. El juego elegido se abre con la nueva cuenta tras cada cambio.",
+    "confirmClose": "Preguntar antes de cerrar un juego",
+    "confirmCloseText": "Si se desactiva, el juego en ejecución se cierra sin preguntar.",
+    "gamesNone": "No se encontraron juegos instalados. Instala un juego en Epic Games Launcher y aparecerá aquí.",
+    "gameActive": "Se inicia tras cada cambio",
+    "gameToggle": "Inicio rápido: {name}"
+  },
+  "launch": {
+    "title": "Abrir tras el cambio"
+  },
+  "tray": {
+    "open": "Abrir",
+    "quit": "Salir",
+    "accounts": "Cuentas",
+    "actions": "Acciones",
+    "game": "Juego",
+    "noGame": "Ninguno",
+    "launch": "Iniciar:"
   },
   "sort": {
     "used": "Último uso",
@@ -152,7 +175,9 @@ window.LOCALES.es = {
 },
   "warn": {
     "clear_failed": "No se pudo restablecer: {items} (¿archivo en uso?).",
-    "launch_failed": "La cuenta cambió, pero el launcher no se inició: {message}"
+    "launch_failed": "La cuenta cambió, pero el launcher no se inició: {message}",
+    "game_launch_failed": "La cuenta cambió, pero el juego no se inició: {message}",
+    "game_not_found": "La cuenta cambió, pero el juego elegido ya no está instalado."
 },
   "errors": {
     "busy": "Hay otra operación en curso.",
@@ -178,6 +203,9 @@ window.LOCALES.es = {
     "credential_delete_failed": "No se pudo eliminar la credencial anterior del Administrador de credenciales de Windows.",
     "game_running": "Hay un juego abierto desde el Launcher: {detail}.",
     "process_list_failed": "No se pudo obtener la lista de procesos en ejecución, así que no se cerró el Launcher.",
-    "session_locked": "Los archivos de sesión del Launcher siguen en uso ({detail}), así que no se cambió nada. Asegúrate de que el Launcher esté cerrado por completo e inténtalo de nuevo."
+    "session_locked": "Los archivos de sesión del Launcher siguen en uso ({detail}), así que no se cambió nada. Asegúrate de que el Launcher esté cerrado por completo e inténtalo de nuevo.",
+    "rollback_failed": "El cambio falló y no se pudo restaurar la sesión anterior. Se conserva en {detail}.",
+    "game_launcher_unregistered": "Epic Games Launcher no está registrado para abrir juegos. Ábrelo una vez y vuelve a intentarlo.",
+    "game_launch_failed": "Windows no pudo iniciar el juego (código {detail})."
 }
 };

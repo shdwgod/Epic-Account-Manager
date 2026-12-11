@@ -83,6 +83,8 @@ window.LOCALES.pl = {
     "choose": "Wybierz obraz…",
     "remove": "Usuń obraz",
     "color": "Kolor",
+    "note": "Komentarz do konta",
+    "notePlaceholder": "np. Daily, Smurf, Ranked grind",
     "auto": "Auto",
     "confirm": "Zapisz zmiany",
     "done": "Zaktualizowano profil",
@@ -109,6 +111,8 @@ window.LOCALES.pl = {
     "general": "Ogólne",
     "launch": "Otwórz Epic Games Launcher po przełączeniu",
     "launchText": "Uruchamia Launcher z już zalogowanym nowym kontem.",
+    "tray": "Działaj w zasobniku",
+    "trayText": "Zamknięcie okna tylko je chowa. Konta przełączysz i aplikację zamkniesz z ikony w zasobniku.",
     "order": "Sortuj konta według",
     "orderText": "Przypięte konta zawsze zostają na początku.",
     "launcherSection": "Epic Games Launcher",
@@ -126,7 +130,26 @@ window.LOCALES.pl = {
     "dataText": "Przechowywane tylko na tym komputerze i chronione przez Windows.",
     "openData": "Otwórz folder",
     "language": "Język",
-    "languageText": "Język interfejsu. Nazwy kont się nie zmieniają."
+    "languageText": "Język interfejsu. Nazwy kont się nie zmieniają.",
+    "gamesSection": "Gry szybkiego uruchamiania",
+    "gamesHelp": "Pojawiają się w oknie głównym i w menu zasobnika. Wybrana gra uruchamia się z nowym kontem po każdym przełączeniu.",
+    "confirmClose": "Pytaj przed zamknięciem gry",
+    "confirmCloseText": "Po wyłączeniu uruchomiona gra jest zamykana bez pytania.",
+    "gamesNone": "Nie znaleziono zainstalowanych gier. Zainstaluj grę w Epic Games Launcherze, a pojawi się tutaj.",
+    "gameActive": "Uruchamia się po każdym przełączeniu",
+    "gameToggle": "Szybkie uruchamianie: {name}"
+  },
+  "launch": {
+    "title": "Uruchom po przełączeniu"
+  },
+  "tray": {
+    "open": "Otwórz",
+    "quit": "Zakończ",
+    "accounts": "Konta",
+    "actions": "Akcje",
+    "game": "Gra",
+    "noGame": "Brak",
+    "launch": "Uruchom:"
   },
   "sort": {
     "used": "Ostatnio używane",
@@ -152,7 +175,9 @@ window.LOCALES.pl = {
   },
   "warn": {
     "clear_failed": "Nie udało się zresetować: {items} (plik w użyciu?).",
-    "launch_failed": "Konto zostało przełączone, ale Launcher się nie uruchomił: {message}"
+    "launch_failed": "Konto zostało przełączone, ale Launcher się nie uruchomił: {message}",
+    "game_launch_failed": "Konto zostało przełączone, ale gra się nie uruchomiła: {message}",
+    "game_not_found": "Konto zostało przełączone, ale wybrana gra nie jest już zainstalowana."
   },
   "errors": {
     "busy": "Trwa inna operacja.",
@@ -178,6 +203,9 @@ window.LOCALES.pl = {
     "credential_delete_failed": "Nie udało się usunąć starego poświadczenia z Menedżera poświadczeń systemu Windows.",
     "game_running": "Działa gra uruchomiona przez Launcher: {detail}.",
     "process_list_failed": "Nie udało się pobrać listy uruchomionych procesów, więc Launcher nie został zamknięty.",
-    "session_locked": "Pliki sesji Launchera są nadal używane ({detail}), więc nic nie zmieniono. Upewnij się, że Launcher jest całkowicie zamknięty, i spróbuj ponownie."
+    "session_locked": "Pliki sesji Launchera są nadal używane ({detail}), więc nic nie zmieniono. Upewnij się, że Launcher jest całkowicie zamknięty, i spróbuj ponownie.",
+    "rollback_failed": "Przełączenie się nie udało i nie można przywrócić poprzedniej sesji. Jej kopia jest w {detail}.",
+    "game_launcher_unregistered": "Epic Games Launcher nie jest zarejestrowany do otwierania gier. Uruchom go raz i spróbuj ponownie.",
+    "game_launch_failed": "Windows nie mógł uruchomić gry (kod {detail})."
   }
 };

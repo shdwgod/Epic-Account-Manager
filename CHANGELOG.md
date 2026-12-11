@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.3.5
+
+### Added
+- **Tray icon** with quick account switching. Left-click opens the window; right-click lists the saved accounts in the same order as the home screen. A switch from the tray opens the window only when it has something to ask or report.
+- The tray icon's tooltip names the signed-in account under the app name.
+- **Keep running in the tray** setting (off by default): closing the window hides it instead of exiting.
+- **Quick launch games.** Settings lists the games installed in the Epic Games Launcher (Preview `installations.jsonl` and the classic `LauncherInstalled.dat`); each is shown with its icon and can be offered for quick launch. A launch bar under the accounts and at the bottom of the tray menu chooses one of the offered games, or none. With a game chosen, every account switch asks before closing a running game (the question can be turned off in Settings) (also a copy an earlier switch left running, found by its folder), switches the account and starts the chosen game for the new account through the Launcher's own `com.epicgames.launcher://` address.
+- A game that cannot be started, or is no longer installed, is a warning after a completed switch, not a failed switch.
+
+
+### Changed
+- **Animations throughout the app.** Views slide between Home and Settings; dialogs, menus and toasts animate in and out (a dialog shakes on a validation error); tiles glide to their new place when accounts are pinned, sorted or searched, grow in when added and shrink away when deleted, and lean towards the pointer on hover; switches spring, live status dots pulse, the background glow drifts, and the tray menu lists its accounts one by one.
+- **The tray menu is a custom popup** instead of the native Windows menu: accounts with the time of last use, an active-account indicator and an edit button, plus Add account, Settings and Quit. It opens next to the tray icon on right-click and closes when it loses focus. If the popup cannot be created, the native menu is used.
+- **The installer defaults to a per-user installation**, so a new installation does not require administrator rights. An all-users installation remains available and requires administrator rights. Updates preserve the previous installation mode.
+- **App icon**
+
+### Fixed
+- **The tray popup no longer depends on a system-wide hook that is always on.** The foreground-window hook is now installed only while the popup is open and removed when it closes, and a refusal from Windows no longer stops the app from starting (the popup then closes on its own focus events). A click elsewhere within the first moments after the popup opened is no longer missed.
+- A switch that fails after the old session was cleared now puts the previous session and credential back and reopens the Launcher. If even that fails, the error names the backup folder.
+
 ## 2.3.0
 
 ### Security
