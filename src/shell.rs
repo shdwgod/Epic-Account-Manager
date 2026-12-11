@@ -376,11 +376,7 @@ fn try_run() -> Result<(), String> {
 
     event_loop.run(move |event, _target, control_flow| {
         let _keep_alive = &context;
-        *control_flow = if popup.as_ref().is_some_and(Popup::is_visible) {
-            ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(100))
-        } else {
-            ControlFlow::Wait
-        };
+        *control_flow = ControlFlow::Wait;
         match event {
             Event::MainEventsCleared => {
                 if let Some(popup) = popup.as_mut() {
@@ -469,6 +465,13 @@ fn try_run() -> Result<(), String> {
                 }
             }
             _ => {}
+        }
+        if !matches!(*control_flow, ControlFlow::Exit) {
+            *control_flow = if popup.as_ref().is_some_and(Popup::is_visible) {
+                ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(100))
+            } else {
+                ControlFlow::Wait
+            };
         }
     })
 }
