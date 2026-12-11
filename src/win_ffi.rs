@@ -9,7 +9,7 @@ use crate::platform::ProcessInfo;
 use crate::tray::Rect;
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{
-    CloseHandle, GetLastError, LocalFree, ERROR_ALREADY_EXISTS, ERROR_NOT_FOUND, INVALID_HANDLE_VALUE, POINT,
+    CloseHandle, GetLastError, LocalFree, ERROR_ALREADY_EXISTS, ERROR_NOT_FOUND, ERROR_NO_ASSOCIATION, INVALID_HANDLE_VALUE, POINT,
 };
 use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST};
@@ -20,9 +20,11 @@ use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotec
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
-use windows_sys::Win32::System::Threading::CreateMutexW;
+use windows_sys::Win32::System::Threading::{CreateMutexW, OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows_sys::Win32::UI::Shell::{ShellExecuteW, SE_ERR_NOASSOC};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GetForegroundWindow, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+    SW_SHOWNORMAL,
 };
 
 fn wide(s: &str) -> Vec<u16> {
@@ -176,6 +178,42 @@ pub fn process_snapshot() -> Result<Vec<ProcessInfo>> {
         }
         CloseHandle(snapshot);
         Ok(processes)
+    }
+}
+
+/// Full path of the program a process runs. `None` for processes Windows does not let us open
+/// (other users', protected ones) and for ones that have exited.
+pub fn process_image(pid: u32) -> Option<String> {
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return None;
+        }
+        let mut buffer = [0u16; 2048];
+        let mut len = buffer.len() as u32;
+        let ok = QueryFullProcessImageNameW(process, 0, buffer.as_mut_ptr(), &mut len);
+        CloseHandle(process);
+        (ok != 0).then(|| String::from_utf16_lossy(&buffer[..len as usize]))
+    }
+}
+
+/// Ask the shell to open an address with whatever is registered for it. `ShellExecuteW` reports
+/// success with a value above 32 and the failure code otherwise.
+pub fn open_uri(uri: &str) -> Result<()> {
+    unsafe {
+        let verb = wide("open");
+        let target = wide(uri);
+        let result = ShellExecuteW(null_mut(), verb.as_ptr(), target.as_ptr(), null(), null(), SW_SHOWNORMAL) as usize;
+        if result > 32 {
+            return Ok(());
+        }
+        let detail = result.to_string();
+        let message = format!("Windows could not open the game address (code {detail}).");
+        Err(if result == ERROR_NO_ASSOCIATION as usize || result == SE_ERR_NOASSOC as usize {
+            Error::app_detail("game_launcher_unregistered", message, detail)
+        } else {
+            Error::app_detail("game_launch_failed", message, detail)
+        })
     }
 }
 

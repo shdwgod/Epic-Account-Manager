@@ -79,6 +79,8 @@ const BRIDGE_JS: &str = r#"
     setAvatar: (name, avatar) => call('setAvatar', { name, avatar }),
     setMeta: (name, meta) => call('setMeta', { name, ...meta }),
     openDataFolder: () => call('openDataFolder'),
+    games: () => call('games'),
+    launchGame: (id) => call('launchGame', { id }),
     tray: (menu) => call('tray', menu),
     showWindow: () => call('showWindow'),
   });
@@ -179,6 +181,15 @@ fn tray_menu(model: &tray::Menu) -> tray_icon::menu::Result<Menu> {
     if !model.accounts.is_empty() {
         menu.append(&PredefinedMenuItem::separator())?;
     }
+    if !model.games.is_empty() {
+        menu.append(&MenuItem::new(&model.games_title, false, None))?;
+        let none = !model.games.iter().any(|game| game.checked);
+        menu.append(&CheckMenuItem::with_id(tray::NO_GAME_ID, &model.none, true, none, None))?;
+        for (index, game) in model.games.iter().enumerate() {
+            menu.append(&CheckMenuItem::with_id(tray::game_id(index), &game.label, true, game.checked, None))?;
+        }
+        menu.append(&PredefinedMenuItem::separator())?;
+    }
     menu.append(&MenuItem::with_id(tray::OPEN_ID, &model.open, true, None))?;
     menu.append(&MenuItem::with_id(tray::QUIT_ID, &model.quit, true, None))?;
     Ok(menu)
@@ -225,6 +236,7 @@ fn perform(
             *control_flow = ControlFlow::Exit;
         }
         tray::Action::Switch(name) => script(webview, &format!("window.__eamTraySwitch({})", Value::String(name))),
+        tray::Action::Game(id) => script(webview, &format!("window.__eamTraySetGame({})", Value::from(id))),
         tray::Action::Edit(name) => go("edit", &name),
         tray::Action::Add => go("add", ""),
         tray::Action::Settings => go("settings", ""),

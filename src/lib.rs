@@ -4,6 +4,7 @@
 pub mod app;
 pub mod crypto;
 pub mod error;
+pub mod games;
 pub mod launcher;
 pub mod model;
 pub mod platform;

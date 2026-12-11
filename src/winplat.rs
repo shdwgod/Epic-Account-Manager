@@ -74,6 +74,10 @@ impl Platform for WinPlatform {
         win_ffi::process_snapshot()
     }
 
+    fn process_image(&self, pid: u32) -> Option<String> {
+        win_ffi::process_image(pid)
+    }
+
     fn kill_process(&self, pid: u32, tree: bool) {
         let args = launcher::taskkill_args(pid, tree);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -134,6 +138,15 @@ impl Platform for WinPlatform {
 
     fn epic_data_dir(&self) -> PathBuf {
         local_app_data().join("com.epicgames.eglv2")
+    }
+
+    fn classic_installed_file(&self) -> Option<PathBuf> {
+        let program_data = env_path("ProgramData").unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
+        Some(program_data.join("Epic").join("UnrealEngineLauncher").join("LauncherInstalled.dat"))
+    }
+
+    fn open_uri(&self, uri: &str) -> Result<()> {
+        win_ffi::open_uri(uri)
     }
 
     fn open_folder(&self, dir: &Path) -> Result<()> {
