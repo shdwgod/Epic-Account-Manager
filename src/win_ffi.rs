@@ -5,14 +5,17 @@
 use crate::crypto::hex;
 use crate::error::{Error, Result};
 use crate::model::Token;
-use crate::platform::ProcessInfo;
+use crate::platform::{Icon, ProcessInfo};
 use crate::tray::Rect;
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{
     CloseHandle, GetLastError, LocalFree, ERROR_ALREADY_EXISTS, ERROR_NOT_FOUND, ERROR_NO_ASSOCIATION, INVALID_HANDLE_VALUE, POINT,
 };
 use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
-use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows_sys::Win32::Graphics::Gdi::{
+    DeleteObject, GetDC, GetDIBits, GetMonitorInfoW, GetObjectW, MonitorFromPoint, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER,
+    BI_RGB, DIB_RGB_COLORS, HBITMAP, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+};
 use windows_sys::Win32::Security::Credentials::{
     CredDeleteW, CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
 };
@@ -23,8 +26,8 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
 use windows_sys::Win32::System::Threading::{CreateMutexW, OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows_sys::Win32::UI::Shell::{ShellExecuteW, SE_ERR_NOASSOC};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetForegroundWindow, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
-    SW_SHOWNORMAL,
+    DestroyIcon, FindWindowW, GetForegroundWindow, GetIconInfo, IsIconic, IsWindowVisible, PrivateExtractIconsW,
+    SetForegroundWindow, ShowWindow, HICON, ICONINFO, SW_RESTORE, SW_SHOW, SW_SHOWNORMAL,
 };
 
 fn wide(s: &str) -> Vec<u16> {
@@ -214,6 +217,77 @@ pub fn open_uri(uri: &str) -> Result<()> {
         } else {
             Error::app_detail("game_launch_failed", message, detail)
         })
+    }
+}
+
+/// Large enough to stay sharp in the settings list on a high-DPI screen.
+const ICON_SIZE: i32 = 64;
+
+/// Top-down 32-bit BGRA pixels of a bitmap.
+unsafe fn bitmap_pixels(bitmap: HBITMAP, width: i32, height: i32) -> Option<Vec<u8>> {
+    let mut info: BITMAPINFO = std::mem::zeroed();
+    info.bmiHeader = BITMAPINFOHEADER {
+        biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+        biWidth: width,
+        biHeight: -height,
+        biPlanes: 1,
+        biBitCount: 32,
+        biCompression: BI_RGB,
+        ..std::mem::zeroed()
+    };
+    let mut pixels = vec![0u8; width as usize * height as usize * 4];
+    let screen = GetDC(null_mut());
+    let lines = GetDIBits(screen, bitmap, 0, height as u32, pixels.as_mut_ptr().cast(), &mut info, DIB_RGB_COLORS);
+    ReleaseDC(null_mut(), screen);
+    (lines == height).then_some(pixels)
+}
+
+unsafe fn icon_pixels(icon: HICON) -> Option<Icon> {
+    let mut parts: ICONINFO = std::mem::zeroed();
+    if GetIconInfo(icon, &mut parts) == 0 {
+        return None;
+    }
+    let mut bitmap: BITMAP = std::mem::zeroed();
+    let size = std::mem::size_of::<BITMAP>() as i32;
+    let picture = if !parts.hbmColor.is_null() && GetObjectW(parts.hbmColor, size, (&mut bitmap as *mut BITMAP).cast()) != 0 {
+        let (width, height) = (bitmap.bmWidth, bitmap.bmHeight);
+        bitmap_pixels(parts.hbmColor, width, height).map(|mut rgba| {
+            // Icons without an alpha channel keep their transparency in the mask (white = see-through).
+            if rgba.chunks_exact(4).all(|pixel| pixel[3] == 0) {
+                let mask = bitmap_pixels(parts.hbmMask, width, height);
+                for (at, pixel) in rgba.chunks_exact_mut(4).enumerate() {
+                    pixel[3] = if mask.as_ref().is_some_and(|mask| mask[at * 4] != 0) { 0 } else { 255 };
+                }
+            }
+            rgba.chunks_exact_mut(4).for_each(|pixel| pixel.swap(0, 2));
+            Icon { width: width as u32, height: height as u32, rgba }
+        })
+    } else {
+        None
+    };
+    // GetIconInfo hands out copies that the caller owns.
+    DeleteObject(parts.hbmColor);
+    DeleteObject(parts.hbmMask);
+    picture
+}
+
+/// The first icon embedded in a program file.
+pub fn executable_icon(path: &str) -> Option<Icon> {
+    let path = wide(path);
+    // PrivateExtractIconsW reads into a MAX_PATH buffer.
+    if path.len() > 260 {
+        return None;
+    }
+    unsafe {
+        let mut icon: HICON = null_mut();
+        let mut id = 0;
+        let found = PrivateExtractIconsW(path.as_ptr(), 0, ICON_SIZE, ICON_SIZE, &mut icon, &mut id, 1, 0);
+        if found != 1 || icon.is_null() {
+            return None;
+        }
+        let picture = icon_pixels(icon);
+        DestroyIcon(icon);
+        picture
     }
 }
 

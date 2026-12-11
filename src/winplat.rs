@@ -4,7 +4,7 @@ use crate::crypto::{unhex, Protector};
 use crate::error::{Error, Result};
 use crate::launcher;
 use crate::model::Token;
-use crate::platform::{Platform, ProcessInfo};
+use crate::platform::{Icon, Platform, ProcessInfo};
 use crate::win_ffi;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -143,6 +143,10 @@ impl Platform for WinPlatform {
     fn classic_installed_file(&self) -> Option<PathBuf> {
         let program_data = env_path("ProgramData").unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
         Some(program_data.join("Epic").join("UnrealEngineLauncher").join("LauncherInstalled.dat"))
+    }
+
+    fn executable_icon(&self, exe: &Path) -> Option<Icon> {
+        win_ffi::executable_icon(exe.to_str()?)
     }
 
     fn open_uri(&self, uri: &str) -> Result<()> {

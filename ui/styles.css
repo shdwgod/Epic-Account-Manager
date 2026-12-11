@@ -206,7 +206,9 @@ body:has(#viewSettings:not([hidden])) .ambient { opacity: 0; }
 label.setting { cursor: pointer; }
 label.setting:hover { background: var(--raised); }
 .setting-text { min-width: 0; }
-.game-actions { display: flex; align-items: center; gap: 14px; flex: none; }
+.game-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.game-icon { width: 32px; height: 32px; flex: none; border-radius: 8px; object-fit: contain; }
+span.game-icon { display: grid; place-items: center; background: var(--raised); color: var(--muted); font-weight: 600; text-transform: uppercase; }
 .setting-text b { display: block; font-weight: 600; font-size: 15px; }
 .setting-text p { color: var(--muted); font-size: 13px; margin-top: 3px; line-height: 1.45; }
 .switch { position: relative; width: 46px; height: 26px; flex: none; }

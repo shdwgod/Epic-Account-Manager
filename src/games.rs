@@ -9,7 +9,7 @@ use chrono::{DateTime, FixedOffset};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub const INSTALLATIONS_FILE: &str = "installations.jsonl";
 
@@ -23,6 +23,8 @@ pub struct InstalledGame {
     /// The installation folder as the Launcher recorded it.
     pub dir: String,
     pub uri: String,
+    /// The program that starts the game, for its icon. The classic list does not record it.
+    pub exe: Option<PathBuf>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -68,6 +70,7 @@ fn game(namespace: &str, item_id: &str, artifact_id: &str, dir: &str) -> Option<
         name: display_name(dir, artifact_id),
         dir: dir.to_string(),
         uri: launch_uri(namespace, item_id, artifact_id)?,
+        exe: None,
     })
 }
 
@@ -81,7 +84,9 @@ impl Record {
         if text(&self.launch_executable).is_empty() {
             return None;
         }
-        game(text(&self.namespace), text(&self.item_id), text(&self.artifact_id), text(&self.dir))
+        let game = game(text(&self.namespace), text(&self.item_id), text(&self.artifact_id), text(&self.dir))?;
+        let exe = Some(Path::new(&game.dir).join(text(&self.launch_executable)));
+        Some(InstalledGame { exe, ..game })
     }
 }
 
@@ -227,6 +232,7 @@ mod tests {
         assert_eq!(game.id, "fn:4fe75bbc5a674f4f9b356b5c90567da5:Fortnite");
         assert_eq!(game.name, "Fortnite");
         assert_eq!(game.dir, "D:\\Games\\Epic Games\\Fortnite");
+        assert_eq!(game.exe, Some(Path::new(&game.dir).join("FortniteGame/Binaries/Win64/FortniteBootstrapper.exe")));
         assert_eq!(game.uri, "com.epicgames.launcher://apps/fn%3A4fe75bbc5a674f4f9b356b5c90567da5%3AFortnite?action=launch&silent=true");
     }
 

@@ -135,8 +135,6 @@ window.LOCALES.es = {
     "gamesHelp": "Se ofrecen en el menú de la bandeja. El juego elegido allí se cierra y se vuelve a abrir con la nueva cuenta en cada cambio.",
     "gamesNone": "No se encontraron juegos instalados. Instala un juego en Epic Games Launcher y aparecerá aquí.",
     "gameActive": "Se inicia tras cada cambio",
-    "gamePlay": "Jugar",
-    "gameStarting": "Iniciando…",
     "gameToggle": "Inicio rápido: {name}"
   },
   "tray": {
@@ -201,7 +199,6 @@ window.LOCALES.es = {
     "process_list_failed": "No se pudo obtener la lista de procesos en ejecución, así que no se cerró el Launcher.",
     "session_locked": "Los archivos de sesión del Launcher siguen en uso ({detail}), así que no se cambió nada. Asegúrate de que el Launcher esté cerrado por completo e inténtalo de nuevo.",
     "rollback_failed": "El cambio falló y no se pudo restaurar la sesión anterior. Se conserva en {detail}.",
-    "game_not_found": "Este juego ya no está instalado.",
     "game_launcher_unregistered": "Epic Games Launcher no está registrado para abrir juegos. Ábrelo una vez y vuelve a intentarlo.",
     "game_launch_failed": "Windows no pudo iniciar el juego (código {detail})."
 }
