@@ -22,9 +22,11 @@ svg { width: 18px; height: 18px; flex: none; }
 .panel.in > :nth-child(3) { animation-delay: 60ms; }
 .panel.in > :nth-child(4) { animation-delay: 90ms; }
 .panel.in > :nth-child(n + 5) { animation-delay: 120ms; }
+.panel.in > .list { animation: none; }
+.panel.in .list > .row { animation: rise .3s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(30ms + min(var(--i, 0), 8) * 28ms); }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
 .heading { padding: 7px 10px 3px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
@@ -38,16 +40,22 @@ svg { width: 18px; height: 18px; flex: none; }
 .row:hover, .row:focus-within { background: var(--hover); }
 .pick, .action {
   display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; align-self: stretch; padding: 0 10px; border-radius: 8px;
+  transition: transform .18s cubic-bezier(.2, .9, .25, 1.15);
 }
+.pick:not(:disabled):active, .action:active { transform: scale(.97); }
 .pick:focus-visible, .action:focus-visible, .edit:focus-visible, .segment:focus-visible { box-shadow: inset 0 0 0 2px rgba(110, 160, 255, .7); }
 .pick:disabled { cursor: default; }
 
-.dot { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--faint); }
+.dot { position: relative; width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--faint); transition: background .25s; }
 .on .dot { background: var(--live); box-shadow: 0 0 0 3px rgba(62, 207, 142, .18), 0 0 10px rgba(62, 207, 142, .55); }
 .name { flex: 0 1 auto; min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .detail { flex: 1 1 0; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .detail.warn { color: var(--warn); }
 .off .name { color: var(--muted); }
+.name { transition: transform .2s cubic-bezier(.2, .8, .2, 1), color .15s; }
+.row:hover .pick:not(:disabled) .name { transform: translateX(2px); }
+.on .dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--live); animation: ping 2.4s cubic-bezier(0, 0, .2, 1) infinite; }
+@keyframes ping { 0% { transform: scale(1); opacity: .5; } 70%, 100% { transform: scale(2.8); opacity: 0; } }
 
 .edit {
   display: grid; place-items: center; width: 34px; height: 34px; margin-right: 6px; flex: none; border-radius: 8px; color: var(--muted);
@@ -73,7 +81,7 @@ svg { width: 18px; height: 18px; flex: none; }
 .segments { position: relative; display: flex; flex: 1; flex-wrap: wrap; justify-content: flex-end; gap: 2px; min-width: 0; max-height: 94px; overflow-y: auto; }
 .segment {
   position: relative; min-width: 44px; max-width: 100%; height: 30px; padding: 0 10px; border-radius: 8px; font-size: 13px; font-weight: 500; text-align: center;
-  color: #c4c4cc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .12s, color .12s;
+  color: #c4c4cc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .12s, color .12s, transform .18s cubic-bezier(.2, .9, .25, 1.15);
 }
 .segment:hover { color: var(--text); }
 .segment:not([aria-checked="true"]):hover { background: var(--hover); }
