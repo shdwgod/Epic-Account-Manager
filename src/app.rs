@@ -167,7 +167,7 @@ impl App {
     }
 
     fn installed_games(&self) -> Vec<InstalledGame> {
-        games::discover(&self.platform.epic_data_dir(), self.platform.classic_installed_file().as_deref())
+        games::discover(&self.platform.epic_data_dir())
     }
 
     /// The games Settings and the tray can offer.
