@@ -137,6 +137,9 @@ window.LOCALES.en = {
     "gameActive": "Starts after every switch",
     "gameToggle": "Quick launch: {name}"
   },
+  "launch": {
+    "title": "Start after switching"
+  },
   "tray": {
     "open": "Open",
     "quit": "Quit",

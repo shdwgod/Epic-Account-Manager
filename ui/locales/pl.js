@@ -137,6 +137,9 @@ window.LOCALES.pl = {
     "gameActive": "Uruchamia się po każdym przełączeniu",
     "gameToggle": "Szybkie uruchamianie: {name}"
   },
+  "launch": {
+    "title": "Uruchom po przełączeniu"
+  },
   "tray": {
     "open": "Otwórz",
     "quit": "Zakończ",

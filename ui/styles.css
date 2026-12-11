@@ -109,24 +109,29 @@ body:has(#viewSettings:not([hidden])) .ambient { opacity: 0; }
 .pulse { animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .45; } }
 
-/* ---- launch bar under the accounts ---- */
+/* ---- game to start after a switch, as small tiles under the accounts ---- */
 .launch {
-  display: flex; align-items: center; gap: 12px; max-width: 100%; margin-top: 44px; padding: 5px 5px 5px 18px;
-  border-radius: 14px; background: rgba(255, 255, 255, .045); border: 1px solid var(--line); animation: rise .62s var(--ease-out) .3s backwards;
+  display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 100%; margin-top: 40px;
+  animation: rise .62s var(--ease-out) .3s backwards;
 }
-.launch-label { color: var(--muted); font-size: 13.5px; }
-.launch .segments { position: relative; display: flex; flex-wrap: wrap; gap: 2px; }
+.launch-label { color: var(--faint); font-size: 12.5px; }
+.launch .segments { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .launch .segment {
-  position: relative; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 10px;
-  color: var(--muted); font-size: 13.5px; font-weight: 500; transition: color .15s, background .15s, transform .15s var(--spring);
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 112px; padding: 12px 8px 10px;
+  border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); color: var(--muted);
+  transition: color .2s, background .2s, border-color .2s, transform .2s var(--spring);
 }
-.launch .segment:hover { color: var(--text); }
-.launch .segment:not([aria-checked="true"]):hover { background: rgba(255, 255, 255, .06); }
+.launch .segment:not([aria-checked="true"]):hover { transform: translateY(-3px); background: rgba(255, 255, 255, .07); color: var(--text); }
 .launch .segment:active { transform: scale(.95); }
-.launch .segment[aria-checked="true"] { color: var(--text); }
-.launch .segment img { width: 18px; height: 18px; border-radius: 4px; transition: transform .25s var(--spring); }
-.launch .segment[aria-checked="true"] img { transform: scale(1.15); }
-.launch .thumb { position: absolute; top: 0; left: 0; border-radius: 10px; background: rgba(255, 255, 255, .12); pointer-events: none; }
+.launch .segment[aria-checked="true"] { color: var(--text); border-color: transparent; background: none; }
+.launch .game-icon { width: 36px; height: 36px; border-radius: 9px; filter: grayscale(.7) opacity(.7); transition: filter .2s, transform .25s var(--spring); }
+.launch .segment:hover .game-icon, .launch .segment[aria-checked="true"] .game-icon { filter: none; }
+.launch .segment[aria-checked="true"] .game-icon { transform: scale(1.1); }
+.segment-name { max-width: 100%; font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.launch .thumb {
+  position: absolute; top: 0; left: 0; border-radius: 14px; pointer-events: none;
+  background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .5), 0 10px 28px -12px rgba(255, 255, 255, .25);
+}
 .launch .thumb.moves { transition: transform .3s var(--spring), width .3s var(--ease-out), height .3s; }
 .page-inner > * { animation: settle .35s var(--ease-out) backwards; }
 .page-inner > :nth-child(2) { animation-delay: 40ms; }

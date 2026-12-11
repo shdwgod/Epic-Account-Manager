@@ -11,7 +11,7 @@
 
 
 ### Changed
-- **The tray menu is a custom popup** instead of the native Windows menu: accounts with the time of last use, an active-account indicator and an edit button, plus Open, Add account, Settings and Quit. It opens next to the tray icon on right-click and closes when it loses focus. If the popup cannot be created, the native menu is used.
+- **The tray menu is a custom popup** instead of the native Windows menu: accounts with the time of last use, an active-account indicator and an edit button, plus Add account, Settings and Quit. It opens next to the tray icon on right-click and closes when it loses focus. If the popup cannot be created, the native menu is used.
 - **The installer defaults to a per-user installation**, so a new installation does not require administrator rights. An all-users installation remains available and requires administrator rights. Updates preserve the previous installation mode.
 - **App icon**
 

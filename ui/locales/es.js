@@ -137,6 +137,9 @@ window.LOCALES.es = {
     "gameActive": "Se inicia tras cada cambio",
     "gameToggle": "Inicio rápido: {name}"
   },
+  "launch": {
+    "title": "Abrir tras el cambio"
+  },
   "tray": {
     "open": "Abrir",
     "quit": "Salir",
