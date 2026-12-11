@@ -3,8 +3,6 @@
 /* The tray popup. The window (src/popup.rs) is created once and shown on right-click; the main window's
    renderer describes what it lists (see syncTray in renderer.js) and the core forwards that here. Clicks go back
    as ids that the core resolves against the list it holds, so this page never names an account itself. */
-const GAP = 12; // keep in step with --gap in tray.css
-
 const SVG = (inner) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 const ICONS = {
@@ -106,7 +104,7 @@ window.__eamTrayShown = () => {
   panel.focus();
 };
 
-new ResizeObserver(() => post({ cmd: 'resize', height: Math.ceil(panel.getBoundingClientRect().height) + GAP * 2 })).observe(panel);
+new ResizeObserver(() => post({ cmd: 'resize', height: Math.ceil(panel.getBoundingClientRect().height) })).observe(panel);
 
 /* A click that reaches only the desktop never arrives here, so losing focus is how the popup closes. */
 window.addEventListener('blur', () => post({ cmd: 'blur' }));

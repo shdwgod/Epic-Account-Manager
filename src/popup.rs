@@ -14,8 +14,8 @@ use tao::window::{Window, WindowBuilder, WindowId};
 use wry::http::Request;
 use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 
-/// The panel plus the room for its shadow on both sides: `--w` and twice `--gap` in `ui/tray.css`.
-const WIDTH: f64 = 312.0 + 2.0 * 12.0;
+/// `--w` in `ui/tray.css`. The window is the panel; the shadow and rounded corners come from Windows.
+const WIDTH: f64 = 312.0;
 const MIN_HEIGHT: f64 = 120.0;
 const MAX_HEIGHT: f64 = 720.0;
 /// A click on the tray icon takes the focus away, which closes the popup, and the same click would
@@ -68,7 +68,7 @@ impl Popup {
             .with_title("Epic Account Manager tray")
             .with_inner_size(LogicalSize::new(WIDTH, MIN_HEIGHT))
             .with_decorations(false)
-            .with_transparent(true)
+            .with_undecorated_shadow(true)
             .with_resizable(false)
             .with_always_on_top(true)
             .with_skip_taskbar(true)
@@ -77,9 +77,11 @@ impl Popup {
             .build(target)
             .map_err(|e| e.to_string())?;
 
+        win_ffi::round_corners(window.hwnd());
+
         let webview = WebViewBuilder::new_with_web_context(context)
-            .with_transparent(true)
-            .with_background_color((0, 0, 0, 0))
+            // The panel colour, so nothing white shows before the page has painted.
+            .with_background_color((19, 19, 22, 255))
             .with_custom_protocol("app".into(), |_id, req| serve(req))
             .with_url(format!("{ORIGIN}/tray.html"))
             .with_ipc_handler(move |req| {
