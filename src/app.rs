@@ -159,6 +159,7 @@ impl App {
                     "legacy": p.v != 4,
                     "pinned": p.pinned,
                     "hue": p.hue,
+                    "note": p.note,
                 })
             })
             .collect();
@@ -308,6 +309,7 @@ impl App {
                     avatar: previous.as_ref().and_then(|profile| profile.avatar.clone()),
                     pinned: previous.as_ref().is_some_and(|profile| profile.pinned),
                     hue: previous.as_ref().and_then(|profile| profile.hue),
+                    note: previous.as_ref().map(|profile| profile.note.clone()).unwrap_or_default(),
                 },
             );
             db.settings.active_profile = Some(name.clone());
@@ -489,6 +491,10 @@ impl App {
                 Some(h) if h < 360 => entry.hue = Some(h as u16),
                 _ => return Err(Error::app("color_invalid", "Invalid color.")),
             },
+        }
+        if let Some(value) = arg.get("note").and_then(Value::as_str) {
+            let note: String = value.chars().filter(|c| !c.is_control()).take(80).collect();
+            entry.note = note.trim().to_string();
         }
         self.store.save(&db)?;
         Ok(self.public_state(&db))
