@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.5
+## 2.3.5 (Release)
 
 ### Added
 - **Tray icon** with quick account switching. Left-click opens the window; right-click lists the saved accounts in the same order as the home screen. A switch from the tray opens the window only when it has something to ask or report.
