@@ -31,6 +31,7 @@ const ICONS = {
   shield: SVG('<path d="M20 13c0 5-3.5 7.5-7.7 8.9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/>'),
   check: SVG('<path d="M20 6 9 17l-5-5"/>'),
   alert: SVG('<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>'),
+  ban: SVG('<circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/>'),
   search: SVG('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'),
   refresh: SVG('<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>'),
   pin: SVG('<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>'),
@@ -239,13 +240,15 @@ function renderLaunch() {
 
   const focused = document.activeElement?.closest?.('#launch .segment')?.dataset.id;
   const segment = (id, name, art) => h('button', {
-    type: 'button', class: 'segment', role: 'radio', 'aria-checked': String(id === chosen), 'data-id': id ?? '',
+    type: 'button', class: 'segment', role: 'radio', 'aria-checked': String(id === chosen), 'data-id': id ?? '', title: name,
     onclick: () => window.__eamTraySetGame(id),
-  }, art, name);
-  const group = h('div', { class: 'segments', role: 'radiogroup', 'aria-label': t('tray.launch') },
-    segment(null, t('tray.noGame'), null),
-    ...games.map((game) => segment(game.id, game.name, game.icon ? h('img', { src: game.icon, alt: '' }) : null)));
-  bar.replaceChildren(h('span', { class: 'launch-label' }, t('tray.launch')), group);
+  }, art, h('span', { class: 'segment-name' }, name));
+  const noGame = h('span', { class: 'game-icon', 'aria-hidden': 'true' });
+  noGame.append(icon('ban'));
+  const group = h('div', { class: 'segments', role: 'radiogroup', 'aria-label': t('launch.title') },
+    segment(null, t('tray.noGame'), noGame),
+    ...games.map((game) => segment(game.id, game.name, gameArt(game))));
+  bar.replaceChildren(h('span', { class: 'launch-label' }, t('launch.title')), group);
   launchThumb(group);
   if (focused !== undefined) group.querySelector(`.segment[data-id="${CSS.escape(focused)}"]`)?.focus();
 }
@@ -786,6 +789,12 @@ function setLocale(code) {
   }
 }
 
+function gameArt(game) {
+  return game.icon
+    ? h('img', { class: 'game-icon', src: game.icon, alt: '' })
+    : h('span', { class: 'game-icon', 'aria-hidden': 'true' }, game.name.charAt(0));
+}
+
 function gameRow(game) {
   const offered = (state.settings.quickGames || []).includes(game.id);
   const input = h('input', { type: 'checkbox', role: 'switch', 'aria-label': t('settings.gameToggle', { name: game.name }) });
@@ -798,11 +807,8 @@ function gameRow(game) {
   });
 
   const chosen = offered && state.settings.quickGame === game.id;
-  const art = game.icon
-    ? h('img', { class: 'game-icon', src: game.icon, alt: '' })
-    : h('span', { class: 'game-icon', 'aria-hidden': 'true' }, game.name.charAt(0));
   return h('div', { class: 'setting', 'data-game': game.id },
-    h('div', { class: 'game-info' }, art,
+    h('div', { class: 'game-info' }, gameArt(game),
       h('div', { class: 'setting-text' }, h('b', {}, game.name), chosen ? h('p', {}, t('settings.gameActive')) : null)),
     h('span', { class: 'switch' }, input, h('span', { class: 'slider' })));
 }
