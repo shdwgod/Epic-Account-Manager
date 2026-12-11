@@ -143,7 +143,8 @@ window.LOCALES.es = {
     "accounts": "Cuentas",
     "actions": "Acciones",
     "game": "Juego",
-    "noGame": "Ninguno"
+    "noGame": "Ninguno",
+    "launch": "Iniciar:"
   },
   "sort": {
     "used": "Último uso",

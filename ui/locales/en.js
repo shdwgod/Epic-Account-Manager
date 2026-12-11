@@ -143,7 +143,8 @@ window.LOCALES.en = {
     "accounts": "Accounts",
     "actions": "Actions",
     "game": "Game",
-    "noGame": "None"
+    "noGame": "None",
+    "launch": "Launch:"
   },
   "sort": {
     "used": "Last used",

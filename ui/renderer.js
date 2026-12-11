@@ -181,6 +181,7 @@ async function refreshGames() {
   const res = await rpc(window.api.games());
   if (!res.ok || JSON.stringify(res.data) === JSON.stringify(installedGames)) return;
   installedGames = res.data;
+  renderLaunch();
   syncTray();
   if (view === 'settings') paintGames?.();
 }
@@ -197,6 +198,7 @@ function syncTray() {
     games: quickGames().map((game) => ({ id: game.id, name: game.name, checked: game.id === state.settings.quickGame })),
     open: t('tray.open'),
     quit: t('tray.quit'),
+    launch: t('tray.launch'),
     locale: I18N.locale,
     // The popup works out "Used {when}" itself, each time it opens, so the text goes over as a template.
     text: {
@@ -219,6 +221,35 @@ function syncTray() {
   window.api.tray(menu);
 }
 
+/* ----------------------------------------------------------------- launch */
+const launchThumb = slidingThumb();
+let shownLaunch = '';
+
+/* The same choice as in the tray menu: the game to start after a switch. */
+function renderLaunch() {
+  const bar = $('#launch');
+  const games = quickGames();
+  bar.hidden = !games.length || !state.profiles.length;
+  if (bar.hidden) return;
+  const chosen = games.find((game) => game.id === state.settings.quickGame)?.id ?? null;
+  // Rebuilding an unchanged bar would cut the highlight off mid-slide.
+  const key = JSON.stringify([games, chosen, I18N.locale]);
+  if (key === shownLaunch) return;
+  shownLaunch = key;
+
+  const focused = document.activeElement?.closest?.('#launch .segment')?.dataset.id;
+  const segment = (id, name, art) => h('button', {
+    type: 'button', class: 'segment', role: 'radio', 'aria-checked': String(id === chosen), 'data-id': id ?? '',
+    onclick: () => window.__eamTraySetGame(id),
+  }, art, name);
+  const group = h('div', { class: 'segments', role: 'radiogroup', 'aria-label': t('tray.launch') },
+    segment(null, t('tray.noGame'), null),
+    ...games.map((game) => segment(game.id, game.name, game.icon ? h('img', { src: game.icon, alt: '' }) : null)));
+  bar.replaceChildren(h('span', { class: 'launch-label' }, t('tray.launch')), group);
+  launchThumb(group);
+  if (focused !== undefined) group.querySelector(`.segment[data-id="${CSS.escape(focused)}"]`)?.focus();
+}
+
 /* Called by the tray menu. It goes through the on-screen switch, so the game question, warnings
    and errors behave the same. */
 window.__eamTraySwitch = async (name) => {
@@ -236,7 +267,7 @@ window.__eamTraySwitch = async (name) => {
   }
 };
 
-/* Called by the tray menu: the game to start after a switch, or none. */
+/* Called by the tray menu and the launch bar: the game to start after a switch, or none. */
 window.__eamTraySetGame = async (id) => {
   const data = await call(window.api.settings({ quickGame: id }));
   if (data) applyState(data);
@@ -537,6 +568,7 @@ function renderAll() {
   renderSession();
   renderGrid();
   renderEmpty();
+  renderLaunch();
 }
 
 /* ----------------------------------------------------------------- status */

@@ -109,6 +109,31 @@ body:has(#viewSettings:not([hidden])) .ambient { opacity: 0; }
 .pulse { animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .45; } }
 
+/* ---- launch bar under the accounts ---- */
+.launch {
+  display: flex; align-items: center; gap: 12px; max-width: 100%; margin-top: 44px; padding: 5px 5px 5px 18px;
+  border-radius: 14px; background: rgba(255, 255, 255, .045); border: 1px solid var(--line); animation: rise .62s var(--ease-out) .3s backwards;
+}
+.launch-label { color: var(--muted); font-size: 13.5px; }
+.launch .segments { position: relative; display: flex; flex-wrap: wrap; gap: 2px; }
+.launch .segment {
+  position: relative; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 10px;
+  color: var(--muted); font-size: 13.5px; font-weight: 500; transition: color .15s, background .15s, transform .15s var(--spring);
+}
+.launch .segment:hover { color: var(--text); }
+.launch .segment:not([aria-checked="true"]):hover { background: rgba(255, 255, 255, .06); }
+.launch .segment:active { transform: scale(.95); }
+.launch .segment[aria-checked="true"] { color: var(--text); }
+.launch .segment img { width: 18px; height: 18px; border-radius: 4px; transition: transform .25s var(--spring); }
+.launch .segment[aria-checked="true"] img { transform: scale(1.15); }
+.launch .thumb { position: absolute; top: 0; left: 0; border-radius: 10px; background: rgba(255, 255, 255, .12); pointer-events: none; }
+.launch .thumb.moves { transition: transform .3s var(--spring), width .3s var(--ease-out), height .3s; }
+.page-inner > * { animation: settle .35s var(--ease-out) backwards; }
+.page-inner > :nth-child(2) { animation-delay: 40ms; }
+.page-inner > :nth-child(3) { animation-delay: 80ms; }
+.page-inner > :nth-child(n + 4) { animation-delay: 120ms; }
+@keyframes settle { from { opacity: 0; transform: translateY(10px); } }
+
 /* ---- account tiles ---- */
 .accounts { display: flex; flex-wrap: wrap; justify-content: center; gap: 36px 32px; width: 100%; }
 .tile {
@@ -303,7 +328,7 @@ span.game-icon { display: grid; place-items: center; background: var(--raised); 
 .toast.out { opacity: 0; transform: translateY(6px); transition: .3s; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
 }
 @media (max-width: 860px) {
   .status { border-radius: 22px; }

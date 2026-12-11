@@ -46,6 +46,7 @@ const ASSETS: &[(&str, &str, &str)] = &[
     ("/locales/pl.js", "text/javascript; charset=utf-8", include_str!("../ui/locales/pl.js")),
     ("/strings.js", "text/javascript; charset=utf-8", include_str!("../ui/strings.js")),
     ("/renderer.js", "text/javascript; charset=utf-8", include_str!("../ui/renderer.js")),
+    ("/segments.js", "text/javascript; charset=utf-8", include_str!("../ui/segments.js")),
     ("/tray.html", "text/html; charset=utf-8", include_str!("../ui/tray.html")),
     ("/tray.css", "text/css; charset=utf-8", include_str!("../ui/tray.css")),
     ("/tray.js", "text/javascript; charset=utf-8", include_str!("../ui/tray.js")),
@@ -524,8 +525,12 @@ fn try_run() -> Result<(), String> {
                         popup::Message::Hide => popup.hide(),
                         popup::Message::Blur => popup.lost_focus(),
                         popup::Message::Action(id) => {
-                            popup.hide();
-                            if let Some(action) = model.as_ref().and_then(|model| model.action(&id)) {
+                            let action = model.as_ref().and_then(|model| model.action(&id));
+                            // Picking a game is a setting, not a destination: the menu stays up and shows the choice.
+                            if !matches!(action, Some(tray::Action::Game(_))) {
+                                popup.hide();
+                            }
+                            if let Some(action) = action {
                                 perform(action, &app, &window, &webview, &mut icon, control_flow);
                             }
                         }
