@@ -178,6 +178,7 @@ window.LOCALES.en = {
     "credential_delete_failed": "Could not remove the old credential from Windows Credential Manager.",
     "game_running": "A game started by the Launcher is running: {detail}.",
     "process_list_failed": "Could not list the running processes, so the Launcher was not closed.",
-    "session_locked": "The Launcher's session files are still in use ({detail}), so nothing was changed. Make sure the Launcher is closed completely and try again."
+    "session_locked": "The Launcher's session files are still in use ({detail}), so nothing was changed. Make sure the Launcher is closed completely and try again.",
+    "rollback_failed": "The switch failed and the previous session could not be restored. It is kept in {detail}."
 }
 };

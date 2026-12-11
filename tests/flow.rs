@@ -32,6 +32,10 @@ struct Fake {
     listing_fails: Mutex<bool>,
     /// How long the Launcher takes to exit once it was killed.
     exit_delay: Mutex<Duration>,
+    /// Writing this credential blob fails; any other one is written as usual.
+    rejected_blob: Mutex<Option<String>>,
+    /// Leave a file where the `auth` folder belongs when a write is rejected.
+    block_auth_on_reject: Mutex<bool>,
 }
 
 impl Fake {
@@ -51,6 +55,8 @@ impl Fake {
             killed: Mutex::new(Vec::new()),
             listing_fails: Mutex::new(false),
             exit_delay: Mutex::new(Duration::ZERO),
+            rejected_blob: Mutex::new(None),
+            block_auth_on_reject: Mutex::new(false),
         })
     }
 
@@ -137,6 +143,12 @@ impl Platform for Fake {
         self.token.lock().unwrap().clone()
     }
     fn write_token(&self, username: &str, blob_hex: &str) -> Result<()> {
+        if self.rejected_blob.lock().unwrap().as_deref() == Some(blob_hex) {
+            if *self.block_auth_on_reject.lock().unwrap() {
+                fs::write(self.epic_data_dir().join("auth"), "in the way").unwrap();
+            }
+            return Err(eam::error::Error::app("credential_write_failed", "Could not write the credential."));
+        }
         *self.token.lock().unwrap() = Some(Token { username: username.into(), blob_hex: blob_hex.into() });
         Ok(())
     }
@@ -1010,4 +1022,73 @@ fn a_switch_stops_when_the_old_session_cannot_be_moved_out_of_the_way() {
     let st = ok(app.call("state", &json!({})));
     assert_eq!(profile(&st, "Alice")["lastUsed"], Value::Null, "the switch is not recorded");
     assert_eq!(ok(app.call("status", &json!({})))["activeProfile"], json!("Bob"));
+}
+
+// ---- a switch that fails part-way ----------------------------------------------------------
+
+#[test]
+fn a_switch_that_cannot_write_the_credential_puts_the_old_account_back() {
+    let (_d, fake, app) = two_accounts();
+    *fake.running.lock().unwrap() = true;
+    let cache = fake.epic_data_dir().join("EBWebView/cache.bin");
+    fs::create_dir_all(cache.parent().unwrap()).unwrap();
+    fs::write(&cache, "BOB-CACHE").unwrap();
+    *fake.rejected_blob.lock().unwrap() = Some("a1a1".into());
+
+    assert_eq!(err_kind(switch(&app, "Alice")).0, "credential_write_failed");
+
+    assert_eq!(fake.session(), "SESSION-BOB");
+    assert_eq!(fs::read_to_string(&cache).unwrap(), "BOB-CACHE");
+    assert_eq!(fake.read_token().unwrap().blob_hex, "b2b2");
+    assert_eq!(*fake.starts.lock().unwrap(), 1, "the Launcher that was open is open again");
+    let st = ok(app.call("state", &json!({})));
+    assert_eq!(profile(&st, "Alice")["lastUsed"], Value::Null);
+}
+
+/// Replace the stored session of `name` with one whose second file cannot be decoded.
+fn damage_profile(fake: &Fake, name: &str) {
+    let payload = json!({ "cred": "a1a1", "files": { "auth/a.dat": "QUxJQ0U=", "auth/b.dat": "!!!" } });
+    let file = fake.data_dir().join("accounts.json");
+    let mut db: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    db["accounts"][name]["token_encrypted"] = json!(crypto::encrypt_open(fake, &payload.to_string()).unwrap());
+    fs::write(file, db.to_string()).unwrap();
+}
+
+#[test]
+fn a_damaged_profile_leaves_no_half_restored_session() {
+    let (_d, fake, app) = two_accounts();
+    damage_profile(&fake, "Alice");
+
+    err(switch(&app, "Alice"));
+
+    assert_eq!(fake.session(), "SESSION-BOB");
+    assert!(!fake.epic_data_dir().join("auth/a.dat").exists(), "nothing of Alice is left");
+    assert_eq!(fake.read_token().unwrap().blob_hex, "b2b2");
+}
+
+#[test]
+fn a_failed_switch_from_a_signed_out_launcher_leaves_it_signed_out() {
+    let (_d, fake, app) = two_accounts();
+    fake.sign_out();
+    damage_profile(&fake, "Alice");
+
+    err(switch(&app, "Alice"));
+
+    assert!(!fake.epic_data_dir().join("auth").exists());
+    assert!(fake.read_token().is_none());
+}
+
+#[test]
+fn a_session_that_cannot_be_put_back_is_reported_with_its_backup_folder() {
+    let (_d, fake, app) = two_accounts();
+    *fake.running.lock().unwrap() = true;
+    *fake.rejected_blob.lock().unwrap() = Some("a1a1".into());
+    *fake.block_auth_on_reject.lock().unwrap() = true;
+
+    let answer = switch(&app, "Alice");
+
+    assert_eq!(err_kind(answer.clone()).0, "rollback_failed");
+    let backup = PathBuf::from(answer["error"]["detail"].as_str().unwrap());
+    assert_eq!(fs::read_to_string(backup.join("auth/session.dat")).unwrap(), "SESSION-BOB");
+    assert_eq!(*fake.starts.lock().unwrap(), 0, "the Launcher stays closed on a broken session");
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- A switch that fails after the old session was cleared now puts the previous session and credential back and reopens the Launcher. If even that fails, the error names the backup folder.
+
 ## 2.3.0
 
 ### Security
