@@ -311,7 +311,7 @@ fn try_run() -> Result<(), String> {
     let event_loop = builder.build();
     let proxy = event_loop.create_proxy();
     let _ = FOREGROUND_PROXY.set(proxy.clone());
-    let foreground_hook = unsafe {
+    let _foreground_hook = unsafe {
         SetWinEventHook(
             EVENT_SYSTEM_FOREGROUND,
             EVENT_SYSTEM_FOREGROUND,
@@ -322,7 +322,7 @@ fn try_run() -> Result<(), String> {
             WINEVENT_OUTOFCONTEXT,
         )
     };
-    if foreground_hook.is_null() {
+    if _foreground_hook.is_null() {
         return Err("Could not register the Windows foreground event hook.".into());
     }
 
