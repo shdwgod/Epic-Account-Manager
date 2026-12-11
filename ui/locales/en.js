@@ -83,6 +83,8 @@ window.LOCALES.en = {
     "choose": "Choose picture…",
     "remove": "Remove picture",
     "color": "Colour",
+    "note": "Account note",
+    "notePlaceholder": "e.g. Daily, Smurf, Ranked grind",
     "auto": "Auto",
     "confirm": "Save changes",
     "done": "Profile updated",
