@@ -65,7 +65,9 @@ function accountRow(account, index, text) {
     type: 'button', class: 'edit', role: 'menuitem', html: ICONS.pencil,
     title: text.edit || '', 'aria-label': `${text.edit || ''}: ${account.name}`, onclick: () => choose(`edit:${index}`),
   });
-  return el('div', { class: `row${account.checked ? ' on' : ''}${account.enabled ? '' : ' off'}` }, pick, edit);
+  const row = el('div', { class: `row${account.checked ? ' on' : ''}${account.enabled ? '' : ' off'}` }, pick, edit);
+  row.style.setProperty('--i', index); // the entrance staggers the rows
+  return row;
 }
 
 /* The Launcher only gives a folder name, often run together ("rocketleague"), so initials cannot always be derived. */
