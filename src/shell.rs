@@ -17,7 +17,7 @@ use std::borrow::Cow;
 use std::num::NonZeroIsize;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
@@ -376,8 +376,19 @@ fn try_run() -> Result<(), String> {
 
     event_loop.run(move |event, _target, control_flow| {
         let _keep_alive = &context;
-        *control_flow = ControlFlow::Wait;
+        *control_flow = if popup.as_ref().is_some_and(Popup::is_visible) {
+            ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(100))
+        } else {
+            ControlFlow::Wait
+        };
         match event {
+            Event::MainEventsCleared => {
+                if let Some(popup) = popup.as_mut() {
+                    if popup.is_visible() {
+                        popup.lost_focus();
+                    }
+                }
+            }
             Event::UserEvent(UserEvent::Reply { id, json }) => {
                 let _ = webview.evaluate_script(&format!("window.__eamReply({id},{json})"));
             }
