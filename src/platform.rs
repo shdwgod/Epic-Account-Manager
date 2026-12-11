@@ -52,10 +52,6 @@ pub trait Platform: Protector + Send + Sync {
     }
     /// `%LOCALAPPDATA%\com.epicgames.eglv2`
     fn epic_data_dir(&self) -> PathBuf;
-    /// The classic Launcher's list of installed games, when it has one.
-    fn classic_installed_file(&self) -> Option<PathBuf> {
-        None
-    }
     /// The icon embedded in a program, when it has one.
     fn executable_icon(&self, _exe: &Path) -> Option<Icon> {
         None
