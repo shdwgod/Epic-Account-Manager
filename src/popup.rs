@@ -106,6 +106,10 @@ impl Popup {
         self.window.id()
     }
 
+    pub fn is_visible(&self) -> bool {
+        self.window.is_visible()
+    }
+
     pub fn render(&self, menu: &tray::Menu) {
         let _ = self.webview.evaluate_script(&format!("window.__eamTray({})", menu.json()));
     }
