@@ -1,6 +1,3 @@
-/* Profile-picker UI for a Windows tool: near-black stage, big account tiles in the middle, one white highlight for
-   what is focused. The window itself is always dark (see shell.rs), so there is a single palette. An account gets its
-   own colour from a fixed set (stable per account) unless its owner picks another one in "Edit profile". */
 @property --gh { syntax: "<number>"; inherits: true; initial-value: 220; }
 
 :root {
