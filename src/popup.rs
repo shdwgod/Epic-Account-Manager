@@ -15,8 +15,8 @@ use wry::http::Request;
 use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 
 /// `--w` in `ui/tray.css`. The window is the panel; the shadow and rounded corners come from Windows.
-const WIDTH: f64 = 312.0;
-const MIN_HEIGHT: f64 = 120.0;
+const WIDTH: f64 = 280.0;
+const MIN_HEIGHT: f64 = 104.0;
 const MAX_HEIGHT: f64 = 720.0;
 /// A click on the tray icon takes the focus away, which closes the popup, and the same click would
 /// then open it again. Within this time after closing, the icon does not reopen it.
