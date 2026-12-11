@@ -112,8 +112,8 @@ function render() {
       el('div', { class: 'list' }, ...model.accounts.map((account, index) => accountRow(account, index, text))));
   }
   if (model.games?.length) parts.push(launchBar(text));
+  else parts.push(el('div', { class: 'divider' }));
   parts.push(
-    el('div', { class: 'divider' }),
     el('div', { class: 'actions' },
       actionRow('add', 'plus', text.add || 'Add account'),
       actionRow('settings', 'gear', text.settings || 'Settings'),

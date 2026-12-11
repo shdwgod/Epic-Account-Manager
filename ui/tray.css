@@ -73,7 +73,7 @@ svg { width: 18px; height: 18px; flex: none; }
 .row.quit:hover, .row.quit:focus-within { background: rgba(240, 112, 124, .12); }
 .row.quit:hover .action, .row.quit:hover .action svg, .row.quit:focus-within .action, .row.quit:focus-within .action svg { color: var(--danger); }
 
-.launch { display: flex; align-items: flex-start; gap: 8px; margin: 6px -6px -6px; padding: 8px; border-top: 1px solid var(--line); }
+.launch { display: flex; align-items: flex-start; gap: 8px; margin: 6px 8px; padding: 8px 0; border-block: 1px solid var(--line); }
 .launch-label { flex: none; padding-left: 8px; line-height: 30px; font-size: 13px; color: var(--muted); }
 .segments { position: relative; display: flex; flex: 1; flex-wrap: wrap; justify-content: flex-end; gap: 2px; min-width: 0; max-height: 94px; overflow-x: hidden; overflow-y: auto; }
 .segment {
