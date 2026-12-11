@@ -1,7 +1,7 @@
 /* The tray popup: a frameless window that is exactly the .panel (--w is WIDTH in src/popup.rs). Windows
    draws its shadow and rounds its corners. */
 :root {
-  --w: 312px;
+  --w: 280px;
   --panel: #131316; --line: rgba(255, 255, 255, .09);
   --text: #f4f4f5; --muted: #8f8f99; --faint: #5a5a63; --hover: rgba(255, 255, 255, .07);
   --live: #3ecf8e; --warn: #e8b05a; --danger: #f0707c;
@@ -15,31 +15,31 @@ svg { width: 18px; height: 18px; flex: none; }
 :focus { outline: none; }
 
 .panel {
-  width: var(--w); padding: 8px; background: var(--panel); border: 1px solid var(--line);
+  width: var(--w); padding: 6px; background: var(--panel); border: 1px solid var(--line);
 }
 .panel.in { animation: rise .16s cubic-bezier(.2, .8, .2, 1); }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .panel.in { animation: none; } }
 
-.heading { padding: 10px 12px 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.heading { padding: 7px 10px 3px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
 .divider { height: 1px; margin: 6px 8px; background: var(--line); }
 
-.list { max-height: 276px; overflow-y: auto; margin-right: -4px; padding-right: 4px; }
+.list { max-height: 320px; overflow-y: auto; margin-right: -4px; padding-right: 4px; }
 .list::-webkit-scrollbar { width: 6px; }
 .list::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(255, 255, 255, .16); }
 
-.row { display: flex; align-items: center; min-height: 44px; border-radius: 10px; transition: background .12s; }
+.row { display: flex; align-items: center; min-height: 38px; border-radius: 8px; transition: background .12s; }
 .row:hover, .row:focus-within { background: var(--hover); }
 .pick, .action {
-  display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; align-self: stretch; padding: 0 12px; border-radius: 10px;
+  display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; align-self: stretch; padding: 0 10px; border-radius: 8px;
 }
 .pick:focus-visible, .action:focus-visible, .edit:focus-visible { box-shadow: inset 0 0 0 2px rgba(110, 160, 255, .7); }
 .pick:disabled { cursor: default; }
 
 .dot { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--faint); }
 .on .dot { background: var(--live); box-shadow: 0 0 0 3px rgba(62, 207, 142, .18), 0 0 10px rgba(62, 207, 142, .55); }
-.name { flex: 0 1 auto; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.detail { flex: 1 1 0; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name { flex: 0 1 auto; min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.detail { flex: 1 1 0; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .detail.warn { color: var(--warn); }
 .off .name { color: var(--muted); }
 
@@ -49,7 +49,10 @@ svg { width: 18px; height: 18px; flex: none; }
 }
 .edit:hover { background: rgba(255, 255, 255, .1); color: var(--text); }
 
-.action { font-size: 14.5px; }
+.actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 2px 4px 4px; }
+.actions .row { min-height: 30px; }
+.actions .action { gap: 7px; padding: 0 7px; font-size: 11.5px; }
+.actions .action svg { width: 15px; height: 15px; }
 .ico { display: inline-flex; }
 .action svg { color: var(--muted); transition: color .12s; }
 .row:hover .action svg, .action:focus-visible svg { color: var(--text); }
