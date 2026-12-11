@@ -176,7 +176,7 @@ function syncTray() {
       checked: p.name === session?.activeProfile,
       enabled: !p.legacy,
       lastUsed: p.lastUsed || null,
-      note: p.legacy ? t('tile.legacyShort') : null,
+      note: p.legacy ? t('tile.legacyShort') : (p.note || null),
     })),
     open: t('tray.open'),
     quit: t('tray.quit'),
@@ -624,7 +624,10 @@ async function doEdit(p) {
   if (busy || openDialogCtl) return;
   let pic = p.avatar || null;
   let hue = p.hue ?? null;
+  let note = p.note || '';
   const name = textField(t('save.name'), { value: p.name });
+  const noteField = textField(t('edit.note'), { value: note, placeholder: t('edit.notePlaceholder') });
+  noteField.input.maxLength = 80;
   const preview = h('div');
   const draw = () => preview.replaceChildren(avatarEl({ name: name.input.value || p.name, username: p.username, avatar: pic, hue }));
   name.input.addEventListener('input', draw);
@@ -648,17 +651,19 @@ async function doEdit(p) {
     children: [
       h('div', { class: 'edit-top' }, preview, h('div', { class: 'col' }, h('div', { class: 'label' }, t('edit.picture')), choose, remove)),
       name.el,
+      noteField.el,
       h('div', { class: 'field' }, h('div', { class: 'label' }, t('edit.color')), swatches),
     ],
     onSubmit: async (ctl) => {
       const nm = name.input.value.trim();
+      note = noteField.input.value.trim();
       if (!nm) { ctl.error(t('name.enter')); return false; }
       if (nm !== p.name && state.profiles.some((q) => q.name === nm)) { ctl.error(t('name.taken')); return false; }
       let cur = p.name;
       const steps = [];
       if (nm !== p.name) steps.push(() => window.api.rename(p.name, nm).then((r) => { if (r.ok) cur = nm; return r; }));
       if (pic !== (p.avatar || null)) steps.push(() => window.api.setAvatar(cur, pic));
-      if (hue !== (p.hue ?? null)) steps.push(() => window.api.setMeta(cur, { hue }));
+      if (hue !== (p.hue ?? null) || note !== (p.note || '')) steps.push(() => window.api.setMeta(cur, { hue, note }));
       for (const step of steps) {
         const res = await rpc(step());
         if (!res.ok) { ctl.error(errorText(res.error)); return false; }
