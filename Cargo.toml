@@ -15,8 +15,6 @@ name = "epic-account-manager"
 path = "src/main.rs"
 
 [features]
-# Compiles the raw Win32 FFI wrappers on non-Windows hosts so they can be
-# type-checked in CI/dev containers (`cargo check --features win-ffi-check`).
 win-ffi-check = []
 
 [dependencies]
