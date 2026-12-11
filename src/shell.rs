@@ -439,7 +439,7 @@ fn try_run() -> Result<(), String> {
                     }
                 }
             }
-            Event::WindowEvent { window_id, event } => {
+            Event::WindowEvent { window_id, event, .. } => {
                 if let Some(popup) = popup.as_mut().filter(|popup| popup.id() == window_id) {
                     match event {
                         WindowEvent::Focused(false) => popup.lost_focus(),
