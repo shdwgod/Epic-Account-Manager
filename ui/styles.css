@@ -150,11 +150,12 @@ body:has(#viewSettings:not([hidden])) .ambient { opacity: 0; }
 .tile-edit { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: rgba(8, 8, 10, .56); opacity: 0; transition: opacity .2s; }
 .tile-edit svg { width: calc(var(--tile) * .3); height: calc(var(--tile) * .3); stroke-width: 1.8; }
 
-.tile-name, .tile-meta { width: calc(100% + 28px); margin-left: -14px; margin-right: -14px; padding: 0 2px; }
+.tile-name, .tile-note, .tile-meta { width: calc(100% + 28px); margin-left: -14px; margin-right: -14px; padding: 0 2px; }
 .tile-name { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 18px; font-size: 15px; font-weight: 500; color: var(--muted); transition: color .2s; }
 .tile-name-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .flag { display: inline-flex; color: var(--faint); flex: none; }
 .flag svg { width: 13px; height: 13px; }
+.tile-note { display: block; margin-top: 3px; text-align: center; font-size: 12.5px; line-height: 1.35; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile-meta { display: block; text-align: center; margin-top: 3px; font-size: 12.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile-meta.warn { color: var(--warn); }
 .tile-meta svg { width: 14px; height: 14px; }
