@@ -21,7 +21,7 @@ use std::time::Duration;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
-use windows_sys::Win32::UI::WindowsAndMessaging::{SetWinEventHook, UnhookWinEvent, WINEVENT_OUTOFCONTEXT, EVENT_SYSTEM_FOREGROUND};
+use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK, WINEVENT_OUTOFCONTEXT, EVENT_SYSTEM_FOREGROUND};
 use tao::platform::windows::{IconExtWindows, WindowExtWindows};
 use tao::window::{Icon, Window, WindowBuilder};
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -98,7 +98,7 @@ enum UserEvent {
 static FOREGROUND_PROXY: OnceLock<EventLoopProxy<UserEvent>> = OnceLock::new();
 
 unsafe extern "system" fn foreground_event(
-    _hook: windows_sys::Win32::UI::WindowsAndMessaging::HWINEVENTHOOK,
+    _hook: HWINEVENTHOOK,
     event: u32,
     _hwnd: windows_sys::Win32::Foundation::HWND,
     _object: i32,
