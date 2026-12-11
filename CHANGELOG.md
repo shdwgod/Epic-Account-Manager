@@ -4,6 +4,7 @@
 
 ### Added
 - **Tray icon** with quick account switching. Left-click opens the window; right-click lists the saved accounts in the same order as the home screen. A switch from the tray opens the window only when it has something to ask or report.
+- The tray icon's tooltip names the signed-in account under the app name.
 - **Keep running in the tray** setting (off by default): closing the window hides it instead of exiting.
 
 ### Changed
@@ -11,6 +12,7 @@
 - **The installer defaults to a per-user installation**, so a new installation does not require administrator rights. An all-users installation remains available and requires administrator rights. Updates preserve the previous installation mode.
 
 ### Fixed
+- **The tray popup no longer depends on a system-wide hook that is always on.** The foreground-window hook is now installed only while the popup is open and removed when it closes, and a refusal from Windows no longer stops the app from starting (the popup then closes on its own focus events). A click elsewhere within the first moments after the popup opened is no longer missed.
 - A switch that fails after the old session was cleared now puts the previous session and credential back and reopens the Launcher. If even that fails, the error names the backup folder.
 
 ## 2.3.0

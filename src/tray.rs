@@ -37,6 +37,8 @@ pub const ADD_ID: &str = "add";
 pub const SETTINGS_ID: &str = "settings";
 const ACCOUNT_PREFIX: &str = "account:";
 const EDIT_PREFIX: &str = "edit:";
+/// A tooltip is 128 UTF-16 units including the terminator, and Windows cuts it off without a word.
+const TOOLTIP_UNITS: usize = 120;
 
 pub fn account_id(index: usize) -> String {
     format!("{ACCOUNT_PREFIX}{index}")
@@ -74,6 +76,35 @@ impl Menu {
 
     pub fn json(&self) -> String {
         self.raw.to_string()
+    }
+
+    /// What the tray icon says when hovered: the app, and under it the account that is signed in.
+    /// The name is kept whole while it fits and ends in an ellipsis when it does not.
+    pub fn tooltip(&self, title: &str) -> String {
+        let Some(active) = self.accounts.iter().find(|account| account.checked) else {
+            return title.to_string();
+        };
+        let name: String = active.name.chars().filter(|c| !c.is_control()).collect();
+        let name = name.trim();
+        if name.is_empty() {
+            return title.to_string();
+        }
+        let room = TOOLTIP_UNITS.saturating_sub(title.encode_utf16().count() + 1);
+        let mut shown = String::new();
+        let mut used = 0;
+        for c in name.chars() {
+            used += c.len_utf16();
+            if used > room {
+                // One unit is left for the ellipsis.
+                while shown.encode_utf16().count() + 1 > room {
+                    shown.pop();
+                }
+                shown.push('…');
+                return format!("{title}\n{shown}");
+            }
+            shown.push(c);
+        }
+        format!("{title}\n{shown}")
     }
 
     pub fn action(&self, id: &str) -> Option<Action> {
@@ -179,6 +210,41 @@ mod tests {
         let menu = menu();
         assert_eq!(menu.action(&account_id(1)), None);
         assert_eq!(menu.action("edit:1"), Some(Action::Edit("Tom & Jerry\t1".into())));
+    }
+
+    #[test]
+    fn the_tooltip_names_the_signed_in_account_under_the_app() {
+        assert_eq!(menu().tooltip("Epic Account Manager"), "Epic Account Manager\nMain");
+    }
+
+    #[test]
+    fn the_tooltip_is_just_the_app_without_a_signed_in_account() {
+        let menu = Menu::from_arg(&json!({ "accounts": [{ "name": "Main", "enabled": true }] }));
+        assert_eq!(menu.tooltip("Epic Account Manager"), "Epic Account Manager");
+        assert_eq!(Menu::from_arg(&json!({})).tooltip("Epic Account Manager"), "Epic Account Manager");
+    }
+
+    #[test]
+    fn the_tooltip_shows_the_real_name_not_the_menu_label() {
+        let menu = Menu::from_arg(&json!({ "accounts": [{ "name": "Tom & Jerry\t1\n", "checked": true }] }));
+        assert_eq!(menu.tooltip("App"), "App\nTom & Jerry1");
+    }
+
+    #[test]
+    fn a_long_tooltip_is_cut_to_what_windows_keeps() {
+        for name in ["x".repeat(500), "😀".repeat(200), "ł".repeat(119)] {
+            let menu = Menu::from_arg(&json!({ "accounts": [{ "name": name, "checked": true }] }));
+            let tooltip = menu.tooltip("Epic Account Manager");
+            assert!(tooltip.encode_utf16().count() < 128, "{} units", tooltip.encode_utf16().count());
+            assert!(tooltip.starts_with("Epic Account Manager\n"));
+            assert!(tooltip.ends_with('…'));
+        }
+    }
+
+    #[test]
+    fn a_tooltip_that_fits_is_left_alone() {
+        let menu = Menu::from_arg(&json!({ "accounts": [{ "name": "😀".repeat(40), "checked": true }] }));
+        assert_eq!(menu.tooltip("App"), format!("App\n{}", "😀".repeat(40)));
     }
 
     #[test]
