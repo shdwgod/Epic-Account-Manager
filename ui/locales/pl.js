@@ -132,7 +132,9 @@ window.LOCALES.pl = {
     "language": "Język",
     "languageText": "Język interfejsu. Nazwy kont się nie zmieniają.",
     "gamesSection": "Gry szybkiego uruchamiania",
-    "gamesHelp": "Pojawiają się w menu zasobnika. Wybrana tam gra jest zamykana i uruchamiana ponownie z nowym kontem przy każdym przełączeniu.",
+    "gamesHelp": "Pojawiają się w oknie głównym i w menu zasobnika. Wybrana gra uruchamia się z nowym kontem po każdym przełączeniu.",
+    "confirmClose": "Pytaj przed zamknięciem gry",
+    "confirmCloseText": "Po wyłączeniu uruchomiona gra jest zamykana bez pytania.",
     "gamesNone": "Nie znaleziono zainstalowanych gier. Zainstaluj grę w Epic Games Launcherze, a pojawi się tutaj.",
     "gameActive": "Uruchamia się po każdym przełączeniu",
     "gameToggle": "Szybkie uruchamianie: {name}"

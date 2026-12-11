@@ -871,12 +871,21 @@ function renderSettings() {
 
   // -- Games offered for quick launch; the one that starts is chosen in the tray menu
   const gamesGroup = h('div', { class: 'group' });
+  const confirmInput = h('input', { type: 'checkbox', role: 'switch' });
+  confirmInput.checked = !!state.settings.confirmGameClose;
+  confirmInput.addEventListener('change', async () => {
+    const data = await call(window.api.settings({ confirmGameClose: confirmInput.checked }));
+    if (data) applyState(data); else confirmInput.checked = !confirmInput.checked;
+  });
+  const confirmRow = h('label', { class: 'setting' },
+    h('div', { class: 'setting-text' }, h('b', {}, t('settings.confirmClose')), h('p', {}, t('settings.confirmCloseText'))),
+    h('span', { class: 'switch' }, confirmInput, h('span', { class: 'slider' })));
   paintGames = () => {
     const focused = document.activeElement?.closest?.('[data-game]')?.dataset.game;
     const note = (text) => h('div', { class: 'setting' }, h('div', { class: 'setting-text' }, h('p', {}, text)));
     gamesGroup.replaceChildren(
       note(t('settings.gamesHelp')),
-      ...(installedGames.length ? installedGames.map(gameRow) : [note(t('settings.gamesNone'))]));
+      ...(installedGames.length ? [...installedGames.map(gameRow), confirmRow] : [note(t('settings.gamesNone'))]));
     if (focused) gamesGroup.querySelector(`[data-game="${CSS.escape(focused)}"] input`)?.focus();
   };
   paintGames();

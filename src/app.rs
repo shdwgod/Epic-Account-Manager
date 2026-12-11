@@ -26,8 +26,8 @@ struct QuickGame {
     /// A game is chosen, whether or not it is still installed.
     chosen: bool,
     game: Option<InstalledGame>,
-    /// The folders of every offered game that is installed.
-    folders: Vec<String>,
+    /// Every offered game that is installed.
+    offered: Vec<InstalledGame>,
 }
 
 pub struct App {
@@ -180,14 +180,18 @@ impl App {
     }
 
     /// The game to start after a switch: the chosen one, when it is offered and still installed.
-    /// The second value is every offered game's folder, for closing a game an earlier switch left.
+    /// Every offered game comes along, for finding one an earlier switch left running.
     fn quick_game(&self, db: &Db) -> QuickGame {
         let Some(chosen) = db.settings.quick_game.as_ref().filter(|id| db.settings.quick_games.contains(id)) else {
-            return QuickGame { chosen: false, game: None, folders: Vec::new() };
+            return QuickGame { chosen: false, game: None, offered: Vec::new() };
         };
         let installed = self.installed_games();
-        let folders = installed.iter().filter(|game| db.settings.quick_games.contains(&game.id)).map(|game| game.dir.clone()).collect();
-        QuickGame { chosen: true, game: installed.into_iter().find(|game| &game.id == chosen), folders }
+        let offered: Vec<InstalledGame> = installed.into_iter().filter(|game| db.settings.quick_games.contains(&game.id)).collect();
+        QuickGame { chosen: true, game: offered.iter().find(|game| &game.id == chosen).cloned(), offered }
+    }
+
+    fn is_running(&self, game: &InstalledGame) -> Result<bool> {
+        Ok(!launcher::processes_in(&*self.platform, &[game.dir.as_str()])?.is_empty())
     }
 
     fn public_state(&self, db: &Db) -> Value {
@@ -216,6 +220,7 @@ impl App {
             "settings": {
                 "launchAfterSwitch": db.settings.launch_after_switch,
                 "closeToTray": db.settings.close_to_tray,
+                "confirmGameClose": db.settings.confirm_game_close,
                 "quickGames": db.settings.quick_games,
                 "quickGame": db.settings.quick_game,
                 "epicPath": db.settings.epic_path,
@@ -385,11 +390,26 @@ impl App {
 
         let was_running = self.platform.epic_running();
         let quick = self.quick_game(&db);
-        // A quick game is restarted for the new account, so the running one is closed without asking.
-        let choice = if quick.game.is_some() { GameChoice::Close } else { game_choice(arg) };
+        let mut choice = game_choice(arg);
+        if quick.game.is_some() && choice == GameChoice::Ask && !db.settings.confirm_game_close {
+            choice = GameChoice::Close;
+        }
+        // The Launcher's own check cannot see a game an earlier switch left running, so ask about it here.
+        if quick.game.is_some() && choice == GameChoice::Ask {
+            let mut running = Vec::new();
+            for game in &quick.offered {
+                if self.is_running(game)? {
+                    running.push(game.name.as_str());
+                }
+            }
+            if !running.is_empty() {
+                return Err(launcher::game_running(running.join(", ")));
+            }
+        }
         launcher::close(&*self.platform, choice)?;
-        if quick.game.is_some() {
-            launcher::close_in_folders(&*self.platform, &quick.folders)?;
+        if quick.game.is_some() && choice == GameChoice::Close {
+            let dirs: Vec<&str> = quick.offered.iter().map(|game| game.dir.as_str()).collect();
+            launcher::close_in_folders(&*self.platform, &dirs)?;
         }
         let epic_dir = self.platform.epic_data_dir();
         let previous_token = self.platform.read_token();
@@ -431,6 +451,8 @@ impl App {
         let mut game_started = false;
         if quick.chosen {
             match &quick.game {
+                // The user kept it running, so starting it again would only get in the way.
+                Some(game) if choice == GameChoice::Keep && self.is_running(game).unwrap_or(false) => {}
                 Some(game) => match self.platform.open_uri(&game.uri) {
                     Ok(()) => game_started = true,
                     Err(e) => warnings.push(json!({ "code": "game_launch_failed", "error": e.to_value() })),
@@ -520,6 +542,9 @@ impl App {
         }
         if let Some(b) = patch.get("closeToTray").and_then(Value::as_bool) {
             db.settings.close_to_tray = b;
+        }
+        if let Some(b) = patch.get("confirmGameClose").and_then(Value::as_bool) {
+            db.settings.confirm_game_close = b;
         }
         if let Some(s) = patch.get("epicPath").and_then(Value::as_str) {
             db.settings.epic_path = s.to_string();

@@ -1234,6 +1234,49 @@ fn the_quick_games_are_kept_and_only_an_offered_one_can_be_chosen() {
 }
 
 #[test]
+fn a_quick_switch_asks_before_closing_a_game_left_running() {
+    let (_d, fake, app) = two_accounts();
+    let exe = fake.install_game("Alpha").join("Game.exe").to_string_lossy().into_owned();
+    choose_quick_game(&app, &["Alpha"], Some("Alpha"));
+    fake.spawn_from(3950, 99, "Game.exe", &exe);
+
+    let answer = switch(&app, "Alice");
+    assert_eq!(err_kind(answer.clone()).0, "game_running");
+    assert_eq!(answer["error"]["detail"], json!("Alpha"));
+    assert!(fake.alive(3950) && fake.killed().is_empty());
+    assert_eq!(fake.session(), "SESSION-BOB");
+}
+
+#[test]
+fn with_the_question_turned_off_a_quick_switch_closes_the_game_straight_away() {
+    let (_d, fake, app) = two_accounts();
+    let exe = fake.install_game("Alpha").join("Game.exe").to_string_lossy().into_owned();
+    let state = choose_quick_game(&app, &["Alpha"], Some("Alpha"));
+    assert_eq!(state["settings"]["confirmGameClose"], json!(true));
+    ok(app.call("settings", &json!({ "confirmGameClose": false })));
+    fake.spawn_from(3955, 99, "Game.exe", &exe);
+
+    ok(switch(&app, "Alice"));
+
+    assert!(!fake.alive(3955));
+    assert_eq!(fake.opened(), vec![uri("Alpha")]);
+}
+
+#[test]
+fn keeping_a_running_quick_game_switches_without_starting_it_again() {
+    let (_d, fake, app) = two_accounts();
+    let exe = fake.install_game("Alpha").join("Game.exe").to_string_lossy().into_owned();
+    choose_quick_game(&app, &["Alpha"], Some("Alpha"));
+    fake.spawn_from(3960, 99, "Game.exe", &exe);
+
+    ok(switch_with_game(&app, "Alice", "keep"));
+
+    assert!(fake.alive(3960));
+    assert!(fake.opened().is_empty());
+    assert_eq!(fake.session(), "SESSION-ALICE");
+}
+
+#[test]
 fn switching_with_a_quick_game_closes_the_old_one_and_starts_the_new_one() {
     let (_d, fake, app) = two_accounts();
     let dir = fake.install_game("Alpha");
@@ -1241,8 +1284,7 @@ fn switching_with_a_quick_game_closes_the_old_one_and_starts_the_new_one() {
     fake.launcher_with_helpers();
     fake.game_started_from_launcher();
 
-    // No question about the game: it is restarted for the new account anyway.
-    ok(switch(&app, "Alice"));
+    ok(switch_with_game(&app, "Alice", "close"));
 
     assert!(!fake.alive(3000) && !fake.alive(3001), "the old game is gone");
     assert_eq!(fake.session(), "SESSION-ALICE");
@@ -1261,7 +1303,7 @@ fn a_game_left_running_by_an_earlier_switch_is_found_by_its_folder() {
     fake.spawn_from(3700, 99, "Game.exe", &exe);
     fake.spawn_from(3701, 3700, "Helper.exe", "C:\\Windows\\helper.exe");
 
-    ok(switch(&app, "Alice"));
+    ok(switch_with_game(&app, "Alice", "close"));
 
     assert!(!fake.alive(3700) && !fake.alive(3701), "the game and what it started are closed");
     assert_eq!(fake.opened(), vec![uri("Alpha")]);
@@ -1291,7 +1333,7 @@ fn every_offered_game_is_closed_not_only_the_chosen_one() {
     choose_quick_game(&app, &["Alpha", "Beta"], Some("Alpha"));
     fake.spawn_from(3900, 99, "Game.exe", &beta);
 
-    ok(switch(&app, "Alice"));
+    ok(switch_with_game(&app, "Alice", "close"));
 
     assert!(!fake.alive(3900), "the game chosen before is still one of the offered ones");
     assert_eq!(fake.opened(), vec![uri("Alpha")]);
