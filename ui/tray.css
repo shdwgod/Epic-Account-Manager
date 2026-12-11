@@ -25,6 +25,7 @@ svg { width: 18px; height: 18px; flex: none; }
 .divider { height: 1px; margin: 6px 8px; background: var(--line); }
 
 .list { max-height: 320px; overflow-y: auto; margin-right: -4px; padding-right: 4px; }
+.list.games { max-height: 150px; }
 .list::-webkit-scrollbar { width: 6px; }
 .list::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(255, 255, 255, .16); }
 

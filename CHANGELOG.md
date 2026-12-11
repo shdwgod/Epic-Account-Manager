@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Quick launch games.** Settings lists the games installed in the Epic Games Launcher (Preview `installations.jsonl` and the classic `LauncherInstalled.dat`); each can be offered for quick launch, and has a Play button. The tray menu lists the offered games with a choice of one game or none. With a game chosen, every account switch closes it without asking (also a copy an earlier switch left running, found by its folder), switches the account and starts the game for the new account through the Launcher's own `com.epicgames.launcher://` address.
+- A game that cannot be started, or is no longer installed, is a warning after a completed switch, not a failed switch.
+
 ## 2.3.5
 
 ### Added
