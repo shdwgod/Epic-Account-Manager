@@ -140,11 +140,6 @@ impl Platform for WinPlatform {
         local_app_data().join("com.epicgames.eglv2")
     }
 
-    fn classic_installed_file(&self) -> Option<PathBuf> {
-        let program_data = env_path("ProgramData").unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
-        Some(program_data.join("Epic").join("UnrealEngineLauncher").join("LauncherInstalled.dat"))
-    }
-
     fn executable_icon(&self, exe: &Path) -> Option<Icon> {
         win_ffi::executable_icon(exe.to_str()?)
     }
