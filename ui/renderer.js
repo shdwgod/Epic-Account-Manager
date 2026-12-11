@@ -413,6 +413,9 @@ function renderTile(p, index, animate) {
   tile.style.setProperty('--h', hueOf(p));
   tile.style.setProperty('--i', index);
 
+  const note = p.note
+    ? h('span', { class: 'tile-note', title: p.note }, p.note)
+    : null;
   const meta = p.legacy
     ? h('span', { class: 'tile-meta warn', title: t('tile.legacy') }, icon('alert'), t('tile.legacyShort'))
     : h('span', { class: 'tile-meta', title: p.saved || '' }, p.lastUsed ? t('tile.used', { when: ago(p.lastUsed) }) : t('tile.neverUsed'));
@@ -430,6 +433,7 @@ function renderTile(p, index, animate) {
   const main = h('button', { type: 'button', class: 'tile-main', 'aria-label': t('tile.switch', { name: p.name }), onclick: () => doSwitch(p) },
     art,
     h('span', { class: 'tile-name', title: p.name }, h('span', { class: 'tile-name-text' }, p.name), p.pinned ? h('span', { class: 'flag', title: t('tile.pinned') }, icon('pin')) : null),
+    note,
     meta);
 
   const more = h('button', { type: 'button', class: 'tile-menu', 'aria-label': t('tile.more'), 'aria-haspopup': 'menu' }, icon('dots'));
