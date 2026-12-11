@@ -1,11 +1,8 @@
 'use strict';
 
 /* Shared motion helpers for the main window. Everything goes through the Web Animations API, so an animation
-   can be cancelled or overtaken by the next one, and none of it runs when the system asks for reduced motion
-   (the CSS handles its own animations the same way). */
+   can be cancelled or overtaken by the next one. */
 const Motion = (() => {
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-
   const ease = {
     out: 'cubic-bezier(.2, .8, .2, 1)',
     inOut: 'cubic-bezier(.45, 0, .2, 1)',
@@ -15,7 +12,7 @@ const Motion = (() => {
 
   /* Resolves when the animation ends, and also when it is cancelled, so callers can chain clean-up on it. */
   function play(el, keyframes, options = {}) {
-    if (!el || !el.animate || reduced.matches) return Promise.resolve();
+    if (!el || !el.animate) return Promise.resolve();
     const animation = el.animate(keyframes, { duration: 300, easing: ease.out, ...options });
     return animation.finished.then(() => undefined, () => undefined);
   }
