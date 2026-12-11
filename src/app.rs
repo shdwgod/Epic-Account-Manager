@@ -6,7 +6,7 @@ use crate::error::{Error, Result};
 use crate::games::{self, InstalledGame};
 use crate::launcher::{self, GameChoice};
 use crate::model::{Db, Opened, Profile, Token};
-use crate::platform::Platform;
+use crate::platform::{Icon, Platform};
 use crate::snapshot::{self, Cleared};
 use crate::store::Store;
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 const MAX_IMAGE_BYTES: u64 = 15 * 1024 * 1024;
 const MAX_QUICK_GAMES: usize = 50;
 const MAX_AVATAR_LEN: usize = 500_000;
-const AVATAR_PREFIX: &str = "data:image/png;base64,";
+const PNG_PREFIX: &str = "data:image/png;base64,";
 const LEGACY_PASSWORD_PROFILE: &str =
     "This profile was saved with a password by an older version. Sign in to that account and save it again.";
 
@@ -37,6 +37,17 @@ pub struct App {
     /// it and writes it back, so two at once would lose one of the changes (a rename made while
     /// a switch is closing the Launcher, for instance).
     ops: Mutex<()>,
+}
+
+fn png_data_url(icon: &Icon) -> Option<String> {
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, icon.width, icon.height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().ok()?;
+    writer.write_image_data(&icon.rgba).ok()?;
+    writer.finish().ok()?;
+    Some(format!("{PNG_PREFIX}{}", STANDARD.encode(bytes)))
 }
 
 fn arg_str<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -128,10 +139,6 @@ impl App {
                 Ok(json!(true))
             }
             "games" => Ok(self.games()),
-            "launchGame" => {
-                let _g = self.lock()?;
-                self.launch_game(arg)
-            }
             "openDataFolder" => {
                 std::fs::create_dir_all(self.store.dir())?;
                 self.platform.open_folder(self.store.dir())?;
@@ -165,18 +172,11 @@ impl App {
 
     /// The games Settings and the tray can offer.
     fn games(&self) -> Value {
-        Value::Array(self.installed_games().iter().map(|game| json!({ "id": game.id, "name": game.name })).collect())
-    }
-
-    fn launch_game(&self, arg: &Value) -> Result<Value> {
-        let id = arg_str(arg, "id");
-        let game = self
-            .installed_games()
-            .into_iter()
-            .find(|game| game.id == id)
-            .ok_or_else(|| Error::app("game_not_found", "This game is not installed any more."))?;
-        self.platform.open_uri(&game.uri)?;
-        Ok(json!(true))
+        let games = self.installed_games().into_iter().map(|game| {
+            let icon = game.exe.as_deref().and_then(|exe| self.platform.executable_icon(exe));
+            json!({ "id": game.id, "name": game.name, "icon": icon.as_ref().and_then(png_data_url) })
+        });
+        Value::Array(games.collect())
     }
 
     /// The game to start after a switch: the chosen one, when it is offered and still installed.
@@ -629,6 +629,6 @@ fn migrate_legacy_data(platform: &dyn Platform, store: &Store) {
 }
 
 fn valid_avatar(s: &str) -> bool {
-    let Some(body) = s.strip_prefix(AVATAR_PREFIX) else { return false };
+    let Some(body) = s.strip_prefix(PNG_PREFIX) else { return false };
     !body.is_empty() && s.len() <= MAX_AVATAR_LEN && body.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
 }

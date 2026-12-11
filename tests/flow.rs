@@ -4,7 +4,7 @@ use eam::app::App;
 use eam::crypto::{self, Protector};
 use eam::error::Result;
 use eam::model::Token;
-use eam::platform::{Platform, ProcessInfo};
+use eam::platform::{Icon, Platform, ProcessInfo};
 use eam::snapshot;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -19,6 +19,7 @@ const LAUNCHER_PID: u32 = 1000;
 struct Fake {
     root: PathBuf,
     token: Mutex<Option<Token>>,
+    icon: Mutex<Option<Icon>>,
     running: Mutex<bool>,
     /// How many times the Launcher process itself was killed.
     kills: Mutex<u32>,
@@ -53,6 +54,7 @@ impl Fake {
         Arc::new(Fake {
             root: root.to_path_buf(),
             token: Mutex::new(None),
+            icon: Mutex::new(None),
             running: Mutex::new(false),
             kills: Mutex::new(0),
             starts: Mutex::new(0),
@@ -175,6 +177,9 @@ impl Protector for Fake {
 }
 
 impl Platform for Fake {
+    fn executable_icon(&self, _exe: &Path) -> Option<Icon> {
+        self.icon.lock().unwrap().clone()
+    }
     fn read_token(&self) -> Option<Token> {
         self.token.lock().unwrap().clone()
     }
@@ -1198,23 +1203,16 @@ fn installed_games_are_listed_from_the_launchers_file() {
     fake.install_game("Zeta");
     fake.install_game("Alpha");
     let games = ok(app.call("games", &json!({})));
-    assert_eq!(games, json!([{ "id": game_id("Alpha"), "name": "Alpha" }, { "id": game_id("Zeta"), "name": "Zeta" }]));
+    assert_eq!(games, json!([{ "id": game_id("Alpha"), "name": "Alpha", "icon": null }, { "id": game_id("Zeta"), "name": "Zeta", "icon": null }]));
 }
 
 #[test]
-fn a_game_can_be_launched_from_the_app() {
+fn a_games_icon_is_sent_as_a_png() {
     let (_d, fake, app) = setup();
     fake.install_game("Alpha");
-    ok(app.call("launchGame", &json!({ "id": game_id("Alpha") })));
-    assert_eq!(fake.opened(), vec![uri("Alpha")]);
-
-    let (code, _) = err_kind(app.call("launchGame", &json!({ "id": "ns:nothing:Nothing" })));
-    assert_eq!(code, "game_not_found");
-    assert_eq!(fake.opened().len(), 1);
-
-    *fake.open_fails.lock().unwrap() = true;
-    let (code, _) = err_kind(app.call("launchGame", &json!({ "id": game_id("Alpha") })));
-    assert_eq!(code, "game_launcher_unregistered");
+    *fake.icon.lock().unwrap() = Some(Icon { width: 1, height: 1, rgba: vec![255, 0, 0, 255] });
+    let games = ok(app.call("games", &json!({})));
+    assert!(games[0]["icon"].as_str().unwrap().starts_with("data:image/png;base64,iVBORw0KGgo"), "{games}");
 }
 
 #[test]

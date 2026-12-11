@@ -36,6 +36,7 @@ windows-sys = { version = "0.61", features = [
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Accessibility",
 ] }
+png = "0.18"
 
 [target.'cfg(windows)'.dependencies]
 wry = "0.58"

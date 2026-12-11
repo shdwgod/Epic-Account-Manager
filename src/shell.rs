@@ -80,7 +80,6 @@ const BRIDGE_JS: &str = r#"
     setMeta: (name, meta) => call('setMeta', { name, ...meta }),
     openDataFolder: () => call('openDataFolder'),
     games: () => call('games'),
-    launchGame: (id) => call('launchGame', { id }),
     tray: (menu) => call('tray', menu),
     showWindow: () => call('showWindow'),
   });

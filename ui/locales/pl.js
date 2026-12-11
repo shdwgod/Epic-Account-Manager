@@ -135,8 +135,6 @@ window.LOCALES.pl = {
     "gamesHelp": "Pojawiają się w menu zasobnika. Wybrana tam gra jest zamykana i uruchamiana ponownie z nowym kontem przy każdym przełączeniu.",
     "gamesNone": "Nie znaleziono zainstalowanych gier. Zainstaluj grę w Epic Games Launcherze, a pojawi się tutaj.",
     "gameActive": "Uruchamia się po każdym przełączeniu",
-    "gamePlay": "Graj",
-    "gameStarting": "Uruchamianie…",
     "gameToggle": "Szybkie uruchamianie: {name}"
   },
   "tray": {
@@ -201,7 +199,6 @@ window.LOCALES.pl = {
     "process_list_failed": "Nie udało się pobrać listy uruchomionych procesów, więc Launcher nie został zamknięty.",
     "session_locked": "Pliki sesji Launchera są nadal używane ({detail}), więc nic nie zmieniono. Upewnij się, że Launcher jest całkowicie zamknięty, i spróbuj ponownie.",
     "rollback_failed": "Przełączenie się nie udało i nie można przywrócić poprzedniej sesji. Jej kopia jest w {detail}.",
-    "game_not_found": "Ta gra nie jest już zainstalowana.",
     "game_launcher_unregistered": "Epic Games Launcher nie jest zarejestrowany do otwierania gier. Uruchom go raz i spróbuj ponownie.",
     "game_launch_failed": "Windows nie mógł uruchomić gry (kod {detail})."
   }

@@ -32,7 +32,6 @@ const ICONS = {
   check: SVG('<path d="M20 6 9 17l-5-5"/>'),
   alert: SVG('<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>'),
   search: SVG('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'),
-  play: SVG('<polygon points="6 3 20 12 6 21 6 3"/>'),
   refresh: SVG('<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>'),
   pin: SVG('<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>'),
   grid: SVG('<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>'),
@@ -766,20 +765,14 @@ function gameRow(game) {
     if (data) applyState(data); else input.checked = !input.checked;
   });
 
-  const play = h('button', { type: 'button', class: 'btn small game-play' }, icon('play'), t('settings.gamePlay'));
-  play.addEventListener('click', async () => {
-    if (play.disabled) return;
-    play.disabled = true;
-    play.lastChild.textContent = t('settings.gameStarting');
-    await call(window.api.launchGame(game.id));
-    // The Launcher takes a while to show anything; keep a second click from starting it twice.
-    setTimeout(() => { play.disabled = false; play.lastChild.textContent = t('settings.gamePlay'); }, 4000);
-  });
-
   const chosen = offered && state.settings.quickGame === game.id;
+  const art = game.icon
+    ? h('img', { class: 'game-icon', src: game.icon, alt: '' })
+    : h('span', { class: 'game-icon', 'aria-hidden': 'true' }, game.name.charAt(0));
   return h('div', { class: 'setting', 'data-game': game.id },
-    h('div', { class: 'setting-text' }, h('b', {}, game.name), chosen ? h('p', {}, t('settings.gameActive')) : null),
-    h('div', { class: 'game-actions' }, play, h('span', { class: 'switch' }, input, h('span', { class: 'slider' }))));
+    h('div', { class: 'game-info' }, art,
+      h('div', { class: 'setting-text' }, h('b', {}, game.name), chosen ? h('p', {}, t('settings.gameActive')) : null)),
+    h('span', { class: 'switch' }, input, h('span', { class: 'slider' })));
 }
 
 function renderSettings() {

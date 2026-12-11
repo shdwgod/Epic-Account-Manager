@@ -135,8 +135,6 @@ window.LOCALES.en = {
     "gamesHelp": "Offered in the tray menu. The game chosen there is closed and started again with the new account on every switch.",
     "gamesNone": "No installed games found. Install a game in the Epic Games Launcher and it will appear here.",
     "gameActive": "Starts after every switch",
-    "gamePlay": "Play",
-    "gameStarting": "Starting…",
     "gameToggle": "Quick launch: {name}"
   },
   "tray": {
@@ -201,7 +199,6 @@ window.LOCALES.en = {
     "process_list_failed": "Could not list the running processes, so the Launcher was not closed.",
     "session_locked": "The Launcher's session files are still in use ({detail}), so nothing was changed. Make sure the Launcher is closed completely and try again.",
     "rollback_failed": "The switch failed and the previous session could not be restored. It is kept in {detail}.",
-    "game_not_found": "This game is not installed any more.",
     "game_launcher_unregistered": "The Epic Games Launcher is not registered to open games. Start it once and try again.",
     "game_launch_failed": "Windows could not start the game (code {detail})."
 }
