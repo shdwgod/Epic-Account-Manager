@@ -132,7 +132,9 @@ window.LOCALES.pl = {
   },
   "tray": {
     "open": "Otwórz",
-    "quit": "Zakończ"
+    "quit": "Zakończ",
+    "accounts": "Konta",
+    "actions": "Akcje"
   },
   "sort": {
     "used": "Ostatnio używane",

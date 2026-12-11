@@ -132,7 +132,9 @@ window.LOCALES.es = {
   },
   "tray": {
     "open": "Abrir",
-    "quit": "Salir"
+    "quit": "Salir",
+    "accounts": "Cuentas",
+    "actions": "Acciones"
   },
   "sort": {
     "used": "Último uso",

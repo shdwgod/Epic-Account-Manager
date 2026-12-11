@@ -132,7 +132,9 @@ window.LOCALES.en = {
   },
   "tray": {
     "open": "Open",
-    "quit": "Quit"
+    "quit": "Quit",
+    "accounts": "Accounts",
+    "actions": "Actions"
   },
   "sort": {
     "used": "Last used",
