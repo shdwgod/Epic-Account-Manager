@@ -287,23 +287,55 @@ window.__eamTrayOpen = (command, name) => {
 };
 
 /* ---------------------------------------------------------- busy / toasts */
+let busyTurn = 0;
+
 function setBusy(on, title = '', sub = '', profile = null) {
   busy = on;
-  $('#busy').hidden = !on;
+  const el = $('#busy');
+  const turn = ++busyTurn;
   $('#shell').inert = on || !!openDialogCtl;
   $('#dialogs').inert = on;
-  if (!on) return;
-  $('#busyText').textContent = title;
-  $('#busySub').textContent = sub;
-  $('#busyArt').replaceChildren(profile ? avatarEl(profile) : '');
+  if (on) {
+    el.getAnimations().forEach((a) => a.cancel());
+    el.classList.remove('fading');
+    el.hidden = false;
+    $('#busyText').textContent = title;
+    $('#busySub').textContent = sub;
+    $('#busyArt').replaceChildren(profile ? avatarEl(profile) : '');
+    return;
+  }
+  // The overlay fades away instead of vanishing; a new setBusy(true) in the meantime takes it over.
+  el.classList.add('fading');
+  Motion.play(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: Motion.ease.inOut, fill: 'forwards' }).then(() => {
+    if (turn !== busyTurn) return;
+    el.hidden = true;
+    el.classList.remove('fading');
+    el.getAnimations().forEach((a) => a.cancel());
+  });
 }
 
 function toast(message, type = 'ok', action = null) {
   if (type === 'err') surface();
+  const root = $('#toasts');
   const el = h('div', { class: `toast ${type}` }, icon(type === 'ok' ? 'check' : 'alert'), h('span', {}, message));
-  const dismiss = () => { el.classList.add('out'); setTimeout(() => el.remove(), 320); };
+  let gone = false;
+  const dismiss = () => {
+    if (gone) return;
+    gone = true;
+    el.style.pointerEvents = 'none';
+    Motion.play(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(10px) scale(.96)' }], { duration: 240, easing: Motion.ease.inOut, fill: 'forwards' }).then(() => {
+      const rest = [...root.children].filter((x) => x !== el);
+      const before = Motion.rects(rest);
+      el.remove();
+      Motion.flip(before, rest);
+    });
+  };
   if (action) el.append(h('button', { type: 'button', onclick: () => { action.run(); dismiss(); } }, action.label));
-  $('#toasts').append(el);
+  const others = [...root.children];
+  const before = Motion.rects(others);
+  root.append(el);
+  Motion.flip(before, others);
+  Motion.play(el, [{ opacity: 0, transform: 'translateY(20px) scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 480, easing: Motion.ease.spring });
   setTimeout(dismiss, action ? 7000 : type === 'ok' ? 3200 : 5600);
 }
 
@@ -326,7 +358,12 @@ function openDialog({ title, hint, children = [], confirm, danger = false, hideC
 
     const ctl = {
       okBtn, form,
-      error: (m) => { err.textContent = m || ''; },
+      error: (m) => {
+        err.textContent = m || '';
+        if (!m) return;
+        Motion.play(err, [{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 260 });
+        Motion.play(form, [0, -8, 7, -5, 3, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 380, easing: 'ease-in-out' });
+      },
       focus: () => (form.querySelector('input:not([type=checkbox]):not([readonly])') || okBtn).focus(),
       setConfirm(text, isDanger) { okBtn.textContent = text; okBtn.classList.toggle('danger', !!isDanger); okBtn.classList.toggle('primary', !isDanger); },
       close,
@@ -335,7 +372,10 @@ function openDialog({ title, hint, children = [], confirm, danger = false, hideC
       if (done) return;
       done = true;
       document.removeEventListener('keydown', onKey, true);
-      backdrop.remove();
+      // The dialog leaves with a short fade, and takes no more focus or clicks while it does.
+      backdrop.inert = true;
+      Motion.play(form, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(8px) scale(.96)' }], { duration: 180, easing: Motion.ease.inOut, fill: 'forwards' });
+      Motion.play(backdrop, [{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: Motion.ease.inOut, fill: 'forwards' }).then(() => backdrop.remove());
       if (openDialogCtl === ctl) openDialogCtl = null;
       $('#shell').inert = busy;
       if (previous && previous.isConnected) previous.focus();
@@ -362,6 +402,7 @@ function openDialog({ title, hint, children = [], confirm, danger = false, hideC
     openDialogCtl = ctl;
     $('#shell').inert = true;
     $('#dialogs').append(backdrop);
+    Motion.stagger(form.children, { y: 10, step: 40, duration: 380, from: 90 });
     document.addEventListener('keydown', onKey, true);
     ctl.focus();
   });
@@ -373,21 +414,26 @@ function textField(label, { value = '', placeholder = '', readonly = false } = {
 }
 /* -------------------------------------------------------------------- menu */
 function closeMenu() {
-  $('#menuRoot').replaceChildren();
+  for (const menu of $('#menuRoot').querySelectorAll('.menu:not(.leaving)')) {
+    menu.classList.add('leaving');
+    menu.inert = true;
+    setTimeout(() => menu.remove(), 130);
+  }
   document.querySelectorAll('.tile.menu-open').forEach((x) => x.classList.remove('menu-open'));
 }
-function openMenu(items, x, y, tile) {
+function openMenu(items, x, y, tile, origin = 'top left') {
   closeMenu();
   const menu = h('div', { class: 'menu', role: 'menu' });
+  menu.style.setProperty('--origin', origin);
   for (const it of items) {
     if (it === 'sep') { menu.append(h('hr')); continue; }
     menu.append(h('button', { type: 'button', role: 'menuitem', class: it.danger ? 'danger' : '', onclick: () => { closeMenu(); it.run(); } }, icon(it.icon), it.label));
   }
   $('#menuRoot').append(menu);
   tile?.classList.add('menu-open');
-  const r = menu.getBoundingClientRect();
-  menu.style.left = `${Math.max(8, Math.min(x, innerWidth - r.width - 8))}px`;
-  menu.style.top = `${Math.max(8, Math.min(y, innerHeight - r.height - 8))}px`;
+  // offset sizes, because the entrance scales the menu and a bounding box would be too small
+  menu.style.left = `${Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8))}px`;
   const btns = [...menu.querySelectorAll('button')];
   btns[0]?.focus();
   menu.addEventListener('keydown', (e) => {
@@ -402,14 +448,14 @@ document.addEventListener('mousedown', (e) => { if (!e.target.closest('.menu')) 
 window.addEventListener('blur', closeMenu);
 window.addEventListener('resize', closeMenu);
 
-function profileMenu(p, x, y, tile) {
+function profileMenu(p, x, y, tile, origin) {
   openMenu([
     { icon: 'pencil', label: t('menu.edit'), run: () => doEdit(p) },
     { icon: 'pin', label: t(p.pinned ? 'menu.unpin' : 'menu.pin'), run: () => doPin(p) },
     { icon: 'refresh', label: t('menu.refresh'), run: () => doRefresh(p) },
     'sep',
     { icon: 'trash', label: t('common.delete'), danger: true, run: () => doDelete(p) },
-  ], x, y, tile);
+  ], x, y, tile, origin);
 }
 
 /* ---------------------------------------------------------------- rendering */
@@ -427,8 +473,13 @@ function renderStatic() {
   $('#pageTitle').textContent = t('page.title');
 }
 
+let shownSession = '';
+
 function renderSession() {
   const el = $('#session');
+  const key = JSON.stringify([session, launcherFound(), activeProfile()?.name, I18N.locale]);
+  const changed = key !== shownSession;
+  shownSession = key;
   if (!session) { el.replaceChildren(h('span', { class: 'skeleton pulse' }, t('session.checking'))); return; }
   const running = session.epicRunning;
   const act = activeProfile();
@@ -450,6 +501,7 @@ function renderSession() {
   }
   if (actions.length) info.push(h('span', { class: 'status-actions' }, ...actions));
   el.replaceChildren(...info);
+  if (changed) Motion.stagger(el.children, { y: 6, step: 40, duration: 320 });
 }
 
 function sortedProfiles() {
@@ -468,7 +520,7 @@ function visibleProfiles() {
 
 function renderTile(p, index, animate) {
   const active = p.name === session?.activeProfile;
-  const tile = h('article', { class: `tile${active ? ' active' : ''}${animate ? ' enter' : ''}`, role: 'listitem', 'data-name': p.name });
+  const tile = h('article', { class: `tile${active ? ' active' : ''}${animate ? ' enter' : ''}`, role: 'listitem', 'data-name': p.name, 'data-key': `p:${p.name}` });
   tile.style.setProperty('--h', hueOf(p));
   tile.style.setProperty('--i', index);
 
@@ -485,9 +537,15 @@ function renderTile(p, index, animate) {
     active ? h('span', { class: 'tile-badge' }, h('span', { class: 'dot' }), t('tile.active')) : h('span', { class: 'tile-switch' }, icon('swap'), t('tile.switchCue')));
   art.addEventListener('pointermove', (e) => {
     const r = art.getBoundingClientRect();
-    art.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
-    art.style.setProperty('--my', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+    const x = (e.clientX - r.left) / r.width;
+    const y = (e.clientY - r.top) / r.height;
+    art.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`);
+    art.style.setProperty('--my', `${(y * 100).toFixed(1)}%`);
+    // the tile leans a little towards the pointer
+    art.style.setProperty('--rx', `${((0.5 - y) * 9).toFixed(2)}deg`);
+    art.style.setProperty('--ry', `${((x - 0.5) * 9).toFixed(2)}deg`);
   });
+  art.addEventListener('pointerleave', () => { art.style.removeProperty('--rx'); art.style.removeProperty('--ry'); });
 
   const main = h('button', { type: 'button', class: 'tile-main', 'aria-label': t('tile.switch', { name: p.name }), onclick: () => doSwitch(p) },
     art,
@@ -496,7 +554,7 @@ function renderTile(p, index, animate) {
     meta);
 
   const more = h('button', { type: 'button', class: 'tile-menu', 'aria-label': t('tile.more'), 'aria-haspopup': 'menu' }, icon('dots'));
-  more.addEventListener('click', (e) => { e.stopPropagation(); const r = more.getBoundingClientRect(); profileMenu(p, r.right - 210, r.bottom + 4, tile); });
+  more.addEventListener('click', (e) => { e.stopPropagation(); const r = more.getBoundingClientRect(); profileMenu(p, r.right - 210, r.bottom + 4, tile, 'top right'); });
   tile.addEventListener('contextmenu', (e) => { e.preventDefault(); profileMenu(p, e.clientX, e.clientY, tile); });
   tile.addEventListener('pointerenter', () => setGlow(hueOf(p)));
   tile.addEventListener('pointerleave', () => setGlow(null));
@@ -514,20 +572,44 @@ function renderAddTile(index, animate) {
   const main = h('button', { type: 'button', class: 'tile-main', 'aria-label': label, onclick: addAccount },
     h('span', { class: 'tile-art' }, icon('plus')),
     h('span', { class: 'tile-name', title: label }, h('span', { class: 'tile-name-text' }, label)));
-  const tile = h('article', { class: `tile add${unsaved ? ' cta' : ''}${animate ? ' enter' : ''}`, role: 'listitem' }, main);
+  const tile = h('article', { class: `tile add${unsaved ? ' cta' : ''}${animate ? ' enter' : ''}`, role: 'listitem', 'data-key': 'add' }, main);
   tile.style.setProperty('--i', index);
   return tile;
+}
+
+const keyOf = (node) => node.dataset.key;
+
+/* A tile that is gone for good shrinks away where it stood, on a copy that takes no room. */
+function dropTile(old, rect) {
+  if (!rect?.width) return;
+  const ghost = old.cloneNode(true);
+  ghost.classList.remove('enter');
+  ghost.style.setProperty('--h', old.style.getPropertyValue('--h'));
+  Object.assign(ghost.style, { position: 'fixed', left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, margin: '0', pointerEvents: 'none', zIndex: '5' });
+  document.body.append(ghost);
+  Motion.play(ghost, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.82)' }], { duration: 280, easing: Motion.ease.inOut }).then(() => ghost.remove());
 }
 
 function renderGrid() {
   const focused = document.activeElement?.closest?.('.tile')?.dataset.name;
   const list = visibleProfiles();
+  if (!state.profiles.length) introPending = true; // the first account after none rises in like the first start
   const animate = introPending && list.length > 0;
   const tiles = list.map((p, i) => renderTile(p, i, animate));
   if (!query) tiles.push(renderAddTile(list.length, animate));
   const grid = $('#grid');
+  const shown = grid.offsetParent ? [...grid.children] : [];
+  const before = Motion.rects(shown, keyOf);
   grid.replaceChildren(...tiles);
   if (animate) introPending = false;
+  else if (shown.length) {
+    Motion.flip(before, tiles, keyOf).forEach((tile) => Motion.play(tile,
+      [{ opacity: 0, transform: 'translateY(18px) scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 520, easing: Motion.ease.spring }));
+    const kept = new Set(tiles.map(keyOf));
+    // hidden by the search is not gone: only a tile whose account no longer exists is dropped
+    shown.filter((old) => !kept.has(keyOf(old)) && keyOf(old).startsWith('p:') && !state.profiles.some((p) => `p:${p.name}` === keyOf(old)))
+      .forEach((old) => dropTile(old, before.get(keyOf(old))));
+  }
   if (focused) grid.querySelector(`.tile[data-name="${CSS.escape(focused)}"] .tile-main`)?.focus();
   setGlow(null);
   syncTray();
@@ -547,6 +629,8 @@ function showAddHelp() {
   openDialog({ title: t('add.title'), hint: t('empty.text'), children: [renderSteps()], confirm: t('common.done'), hideCancel: true });
 }
 
+let shownEmpty = '';
+
 function renderEmpty() {
   const total = state.profiles.length;
   const noMatch = total > 0 && visibleProfiles().length === 0;
@@ -555,7 +639,7 @@ function renderEmpty() {
   empty.hidden = !(total === 0 || noMatch);
   $('#searchWrap').hidden = total < SEARCH_MIN;
   $('#grid').hidden = total === 0 || noMatch;
-  if (empty.hidden) return;
+  if (empty.hidden) { shownEmpty = ''; return; }
   if (total === 0) {
     empty.replaceChildren(
       h('h2', {}, t('empty.title')), h('p', {}, t('empty.text')), renderSteps(),
@@ -564,6 +648,8 @@ function renderEmpty() {
     empty.replaceChildren(h('h2', {}, t('empty.none', { q: query.trim() })),
       h('button', { type: 'button', class: 'btn outline', onclick: () => { query = ''; $('#search').value = ''; syncSearch(); renderAll(); } }, t('empty.clear')));
   }
+  const mode = total === 0 ? 'none' : 'nomatch'; // typing a longer search does not replay it
+  if (mode !== shownEmpty) { shownEmpty = mode; Motion.stagger(empty.children, { y: 16, step: 70, duration: 480, from: 60 }); }
 }
 
 function renderAll() {
@@ -696,15 +782,16 @@ async function doEdit(p) {
   const draw = () => preview.replaceChildren(avatarEl({ name: name.input.value || p.name, username: p.username, avatar: pic, hue }));
   name.input.addEventListener('input', draw);
   draw();
+  const redraw = () => { draw(); Motion.play(preview.firstElementChild, [{ transform: 'scale(.9)' }, { transform: 'none' }], { duration: 380, easing: Motion.ease.bounce }); };
 
-  const choose = h('button', { type: 'button', class: 'btn small', onclick: async () => { const c = await pickCropped(); if (c) { pic = c; draw(); } } }, icon('image'), t('edit.choose'));
-  const remove = h('button', { type: 'button', class: 'btn small ghost', onclick: () => { pic = null; draw(); } }, icon('trash'), t('edit.remove'));
+  const choose = h('button', { type: 'button', class: 'btn small', onclick: async () => { const c = await pickCropped(); if (c) { pic = c; redraw(); } } }, icon('image'), t('edit.choose'));
+  const remove = h('button', { type: 'button', class: 'btn small ghost', onclick: () => { pic = null; redraw(); } }, icon('trash'), t('edit.remove'));
   const swatches = h('div', { class: 'swatches', role: 'group' });
   const paintSwatches = () => swatches.replaceChildren(
     ...[null, ...HUES].map((v) => {
       const b = h('button', { type: 'button', class: `swatch${v === null ? ' auto' : ''}`, 'aria-pressed': String(v === hue), title: v === null ? t('edit.auto') : '', 'aria-label': v === null ? t('edit.auto') : `${v}°` }, v === null ? 'A' : null);
       if (v !== null) b.style.setProperty('--h', v);
-      b.addEventListener('click', () => { hue = v; paintSwatches(); draw(); });
+      b.addEventListener('click', () => { hue = v; paintSwatches(); redraw(); });
       return b;
     }));
   paintSwatches();
@@ -756,12 +843,33 @@ async function doDelete(p) {
 
 /* ----------------------------------------------------------------- settings
    A page of its own (not a pop-up), so the Launcher path has room and the rows can be big and clear. */
+let viewTurn = 0;
+
+/* The new view is there at once, so focus can move into it; the old one fades out on top of it and then goes. */
 function showView(next) {
+  if (next === view) return;
+  const roots = { home: $('#viewHome'), settings: $('#viewSettings') };
+  const leaving = roots[view];
+  const entering = roots[next];
+  const forward = next === 'settings';
+  const turn = ++viewTurn;
   view = next;
-  $('#viewHome').hidden = next !== 'home';
-  $('#viewSettings').hidden = next !== 'settings';
-  $('#main').scrollTop = 0;
-  $('#viewSettings').scrollTop = 0;
+
+  entering.getAnimations().forEach((a) => a.cancel());
+  entering.classList.remove('view-leaving');
+  entering.hidden = false;
+  (next === 'home' ? $('#main') : entering).scrollTop = 0;
+  leaving.classList.add('view-leaving');
+
+  Motion.play(leaving, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: forward ? 'scale(.985)' : 'translateX(28px)' }],
+    { duration: 200, easing: Motion.ease.inOut, fill: 'forwards' }).then(() => {
+    if (turn !== viewTurn) return;
+    leaving.hidden = true;
+    leaving.classList.remove('view-leaving');
+    leaving.getAnimations().forEach((a) => a.cancel());
+  });
+  Motion.play(entering, [{ opacity: 0, transform: forward ? 'translateX(36px)' : 'scale(.985)' }, { opacity: 1, transform: 'none' }],
+    { duration: 420, delay: 90, easing: Motion.ease.out, fill: 'backwards' });
 }
 
 function closeSettings() {
@@ -774,6 +882,7 @@ function openSettings() {
   if (openDialogCtl) openDialogCtl.close(null);
   renderSettings();
   showView('settings');
+  Motion.stagger($('#viewSettings .page-inner').children, { y: 14, step: 50, duration: 460, from: 110 });
   $('#viewSettings .back').focus();
   refreshGames();
 }
@@ -786,6 +895,7 @@ function setLocale(code) {
   if (view === 'settings') {
     renderSettings();
     $('#viewSettings select[data-language]')?.focus();
+    Motion.play($('#viewSettings .page-inner'), [{ opacity: .35 }, { opacity: 1 }], { duration: 260 });
   }
 }
 
@@ -795,26 +905,51 @@ function gameArt(game) {
     : h('span', { class: 'game-icon', 'aria-hidden': 'true' }, game.name.charAt(0));
 }
 
-function gameRow(game) {
-  const offered = (state.settings.quickGames || []).includes(game.id);
-  const input = h('input', { type: 'checkbox', role: 'switch', 'aria-label': t('settings.gameToggle', { name: game.name }) });
-  input.checked = offered;
-  input.addEventListener('change', async () => {
-    const current = state.settings.quickGames || [];
-    const quickGames = input.checked ? [...current, game.id] : current.filter((id) => id !== game.id);
-    const data = await call(window.api.settings({ quickGames }));
-    if (data) applyState(data); else input.checked = !input.checked;
-  });
+const gameRows = new Map(); // game id -> its row, kept between repaints so that a switch is not rebuilt while it moves
 
+function gameRow(game) {
+  const sig = `${game.name}\0${game.icon || ''}`;
+  let row = gameRows.get(game.id);
+  if (!row || row.sig !== sig) {
+    const input = h('input', { type: 'checkbox', role: 'switch', 'aria-label': t('settings.gameToggle', { name: game.name }) });
+    input.addEventListener('change', async () => {
+      const current = state.settings.quickGames || [];
+      const quickGames = input.checked ? [...current, game.id] : current.filter((id) => id !== game.id);
+      const data = await call(window.api.settings({ quickGames }));
+      if (data) applyState(data); else input.checked = !input.checked;
+    });
+    const text = h('div', { class: 'setting-text' }, h('b', {}, game.name));
+    const el = h('div', { class: 'setting', 'data-game': game.id },
+      h('div', { class: 'game-info' }, gameArt(game), text),
+      h('span', { class: 'switch' }, input, h('span', { class: 'slider' })));
+    row = { sig, input, text, el, note: null };
+    gameRows.set(game.id, row);
+  }
+
+  const offered = (state.settings.quickGames || []).includes(game.id);
+  row.input.checked = offered;
   const chosen = offered && state.settings.quickGame === game.id;
-  return h('div', { class: 'setting', 'data-game': game.id },
-    h('div', { class: 'game-info' }, gameArt(game),
-      h('div', { class: 'setting-text' }, h('b', {}, game.name), chosen ? h('p', {}, t('settings.gameActive')) : null)),
-    h('span', { class: 'switch' }, input, h('span', { class: 'slider' })));
+  if (chosen && !row.note) {
+    row.note = h('p', {}, t('settings.gameActive'));
+    row.text.append(row.note);
+    Motion.play(row.note, [{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 260 });
+  } else if (!chosen && row.note) {
+    row.note.remove();
+    row.note = null;
+  }
+  return row.el;
+}
+
+/* Makes `parent` hold exactly `nodes`, in order, and touches only what differs: a node that stays where it is
+   is never detached, so its transitions keep running. */
+function patchChildren(parent, nodes) {
+  nodes.forEach((node, i) => { if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] || null); });
+  while (parent.children.length > nodes.length) parent.lastChild.remove();
 }
 
 function renderSettings() {
   const root = $('#viewSettings');
+  gameRows.clear();
 
   // -- Launcher location: status, the path itself (wraps, never cut off) and two actions
   const status = h('div', { class: 'launcher-status' });
@@ -880,12 +1015,12 @@ function renderSettings() {
   const confirmRow = h('label', { class: 'setting' },
     h('div', { class: 'setting-text' }, h('b', {}, t('settings.confirmClose')), h('p', {}, t('settings.confirmCloseText'))),
     h('span', { class: 'switch' }, confirmInput, h('span', { class: 'slider' })));
+  const note = (text) => h('div', { class: 'setting' }, h('div', { class: 'setting-text' }, h('p', {}, text)));
+  const helpRow = note(t('settings.gamesHelp'));
+  const noneRow = note(t('settings.gamesNone'));
   paintGames = () => {
     const focused = document.activeElement?.closest?.('[data-game]')?.dataset.game;
-    const note = (text) => h('div', { class: 'setting' }, h('div', { class: 'setting-text' }, h('p', {}, text)));
-    gamesGroup.replaceChildren(
-      note(t('settings.gamesHelp')),
-      ...(installedGames.length ? [...installedGames.map(gameRow), confirmRow] : [note(t('settings.gamesNone'))]));
+    patchChildren(gamesGroup, [helpRow, ...(installedGames.length ? [...installedGames.map(gameRow), confirmRow] : [noneRow])]);
     if (focused) gamesGroup.querySelector(`[data-game="${CSS.escape(focused)}"] input`)?.focus();
   };
   paintGames();
@@ -961,6 +1096,9 @@ async function init() {
   $('#btnSettings').addEventListener('click', openSettings);
   $('#search').addEventListener('input', (e) => { query = e.target.value; syncSearch(); renderGrid(); renderEmpty(); });
   renderSession();
+  // The top bar comes down from above, then the title and the status capsule rise; the tiles follow (see renderTile).
+  Motion.play($('.topbar'), [{ opacity: 0, transform: 'translateY(-14px)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay: 60, fill: 'backwards' });
+  Motion.stagger([$('#pageTitle'), $('#session')], { y: 16, step: 90, from: 80, duration: 560 });
 
   const data = await call(window.api.state());
   if (data) applyState(data);
