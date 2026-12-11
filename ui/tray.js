@@ -14,7 +14,7 @@ const ICONS = {
 };
 
 const panel = document.getElementById('panel');
-let model = { accounts: [], text: {}, locale: 'en' };
+let model = { accounts: [], games: [], text: {}, locale: 'en' };
 
 const post = (message) => window.ipc?.postMessage(JSON.stringify(message));
 
@@ -68,6 +68,14 @@ function accountRow(account, index, text) {
   return el('div', { class: `row${account.checked ? ' on' : ''}${account.enabled ? '' : ' off'}` }, pick, edit);
 }
 
+function gameRow(id, index, name, checked) {
+  return el('div', { class: `row${checked ? ' on' : ''}` },
+    el('button', {
+      type: 'button', class: 'pick', role: 'menuitemradio', 'aria-checked': String(checked), title: name,
+      onclick: () => choose(id === null ? 'game:none' : `game:${index}`),
+    }, el('span', { class: 'dot' }), el('span', { class: 'name' }, name)));
+}
+
 function actionRow(id, iconName, label, extra = '') {
   return el('div', { class: `row${extra}` },
     el('button', { type: 'button', class: 'action', role: 'menuitem', onclick: () => choose(id) }, el('span', { class: 'ico', html: ICONS[iconName] }), label));
@@ -81,6 +89,14 @@ function render() {
       el('div', { class: 'heading' }, text.accounts || ''),
       el('div', { class: 'list' }, ...model.accounts.map((account, index) => accountRow(account, index, text))));
   }
+  if (model.games?.length) {
+    parts.push(
+      el('div', { class: 'divider' }),
+      el('div', { class: 'heading' }, text.games || ''),
+      el('div', { class: 'list games' },
+        gameRow(null, -1, text.noGame || 'None', !model.games.some((game) => game.checked)),
+        ...model.games.map((game, index) => gameRow(game.id, index, game.name, !!game.checked))));
+  }
   parts.push(
     el('div', { class: 'divider' }),
     el('div', { class: 'actions' },
@@ -92,7 +108,7 @@ function render() {
 }
 
 window.__eamTray = (next) => {
-  model = { accounts: [], text: {}, locale: 'en', ...next };
+  model = { accounts: [], games: [], text: {}, locale: 'en', ...next };
   render();
 };
 

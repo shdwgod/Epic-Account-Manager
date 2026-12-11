@@ -161,13 +161,30 @@ function applyState(data) {
   state = { profiles: data.profiles, settings: data.settings, version: data.version || state.version };
   computeAutoHues();
   renderAll();
+  if (view === 'settings') paintGames?.();
 }
 
 /* ------------------------------------------------------------------- tray */
+let paintGames = null; // redraws the game list of the open Settings page
+let installedGames = []; // what the Launcher has installed, from `window.api.games()`
 let fromTray = false; // a switch started in the tray only brings the window up when it has something to say
 let sentTrayMenu = '';
 
 function surface() { if (fromTray) window.api.showWindow(); }
+
+/* The installed games that Settings offers for quick launch. */
+function quickGames() {
+  const offered = state.settings.quickGames || [];
+  return installedGames.filter((game) => offered.includes(game.id));
+}
+
+async function refreshGames() {
+  const res = await rpc(window.api.games());
+  if (!res.ok || JSON.stringify(res.data) === JSON.stringify(installedGames)) return;
+  installedGames = res.data;
+  syncTray();
+  if (view === 'settings') paintGames?.();
+}
 
 function syncTray() {
   const menu = {
@@ -178,6 +195,7 @@ function syncTray() {
       lastUsed: p.lastUsed || null,
       note: p.legacy ? t('tile.legacyShort') : (p.note || null),
     })),
+    games: quickGames().map((game) => ({ id: game.id, name: game.name, checked: game.id === state.settings.quickGame })),
     open: t('tray.open'),
     quit: t('tray.quit'),
     locale: I18N.locale,
@@ -185,6 +203,8 @@ function syncTray() {
     text: {
       accounts: t('tray.accounts'),
       actions: t('tray.actions'),
+      games: t('tray.game'),
+      noGame: t('tray.noGame'),
       add: t('tile.add'),
       settings: t('bar.settings'),
       edit: t('menu.edit'),
@@ -215,6 +235,12 @@ window.__eamTraySwitch = async (name) => {
   } finally {
     fromTray = false;
   }
+};
+
+/* Called by the tray menu: the game to start after a switch, or none. */
+window.__eamTraySetGame = async (id) => {
+  const data = await call(window.api.settings({ quickGame: id }));
+  if (data) applyState(data);
 };
 
 /* The rest of the tray menu: the window is already up, this takes it to the right place. */
@@ -715,6 +741,7 @@ function openSettings() {
   renderSettings();
   showView('settings');
   $('#viewSettings .back').focus();
+  refreshGames();
 }
 
 /* Switching language re-renders everything; the choice lives in localStorage for now. */
@@ -726,6 +753,33 @@ function setLocale(code) {
     renderSettings();
     $('#viewSettings select[data-language]')?.focus();
   }
+}
+
+function gameRow(game) {
+  const offered = (state.settings.quickGames || []).includes(game.id);
+  const input = h('input', { type: 'checkbox', role: 'switch', 'aria-label': t('settings.gameToggle', { name: game.name }) });
+  input.checked = offered;
+  input.addEventListener('change', async () => {
+    const current = state.settings.quickGames || [];
+    const quickGames = input.checked ? [...current, game.id] : current.filter((id) => id !== game.id);
+    const data = await call(window.api.settings({ quickGames }));
+    if (data) applyState(data); else input.checked = !input.checked;
+  });
+
+  const play = h('button', { type: 'button', class: 'btn small game-play' }, icon('play'), t('settings.gamePlay'));
+  play.addEventListener('click', async () => {
+    if (play.disabled) return;
+    play.disabled = true;
+    play.lastChild.textContent = t('settings.gameStarting');
+    await call(window.api.launchGame(game.id));
+    // The Launcher takes a while to show anything; keep a second click from starting it twice.
+    setTimeout(() => { play.disabled = false; play.lastChild.textContent = t('settings.gamePlay'); }, 4000);
+  });
+
+  const chosen = offered && state.settings.quickGame === game.id;
+  return h('div', { class: 'setting', 'data-game': game.id },
+    h('div', { class: 'setting-text' }, h('b', {}, game.name), chosen ? h('p', {}, t('settings.gameActive')) : null),
+    h('div', { class: 'game-actions' }, play, h('span', { class: 'switch' }, input, h('span', { class: 'slider' }))));
 }
 
 function renderSettings() {
@@ -784,6 +838,18 @@ function renderSettings() {
   langSelect.addEventListener('change', () => setLocale(langSelect.value));
   const chevronLang = h('span'); chevronLang.innerHTML = ICONS.chevron;
 
+  // -- Games offered for quick launch; the one that starts is chosen in the tray menu
+  const gamesGroup = h('div', { class: 'group' });
+  paintGames = () => {
+    const focused = document.activeElement?.closest?.('[data-game]')?.dataset.game;
+    const note = (text) => h('div', { class: 'setting' }, h('div', { class: 'setting-text' }, h('p', {}, text)));
+    gamesGroup.replaceChildren(
+      note(t('settings.gamesHelp')),
+      ...(installedGames.length ? installedGames.map(gameRow) : [note(t('settings.gamesNone'))]));
+    if (focused) gamesGroup.querySelector(`[data-game="${CSS.escape(focused)}"] input`)?.focus();
+  };
+  paintGames();
+
   const section = (title, ...rows) => h('section', {}, h('h2', { class: 'group-title' }, title), h('div', { class: 'group' }, ...rows));
 
   root.replaceChildren(h('div', { class: 'page-inner' },
@@ -803,6 +869,7 @@ function renderSettings() {
       h('div', { class: 'setting' },
         h('div', { class: 'setting-text' }, h('b', {}, t('settings.language')), h('p', {}, t('settings.languageText'))),
         h('span', { class: 'select' }, langSelect, chevronLang))),
+    h('section', {}, h('h2', { class: 'group-title' }, t('settings.gamesSection')), gamesGroup),
     section(t('settings.launcherSection'),
       h('div', { class: 'setting stack' }, status, help, pathBox, h('div', { class: 'row-actions' }, choose, auto))),
     section(t('settings.dataSection'),
@@ -857,9 +924,11 @@ async function init() {
 
   const data = await call(window.api.state());
   if (data) applyState(data);
+  refreshGames();
   refreshStatus();
   setInterval(refreshStatus, 5000);
   window.addEventListener('focus', refreshStatus);
+  window.addEventListener('focus', refreshGames);
   document.addEventListener('visibilitychange', refreshStatus);
 }
 

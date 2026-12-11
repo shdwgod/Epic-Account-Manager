@@ -130,13 +130,22 @@ window.LOCALES.es = {
     "dataText": "Solo se guardan en este PC y las protege Windows.",
     "openData": "Abrir carpeta",
     "language": "Idioma",
-    "languageText": "Idioma de la interfaz. Los nombres de las cuentas no cambian."
+    "languageText": "Idioma de la interfaz. Los nombres de las cuentas no cambian.",
+    "gamesSection": "Juegos de inicio rápido",
+    "gamesHelp": "Se ofrecen en el menú de la bandeja. El juego elegido allí se cierra y se vuelve a abrir con la nueva cuenta en cada cambio.",
+    "gamesNone": "No se encontraron juegos instalados. Instala un juego en Epic Games Launcher y aparecerá aquí.",
+    "gameActive": "Se inicia tras cada cambio",
+    "gamePlay": "Jugar",
+    "gameStarting": "Iniciando…",
+    "gameToggle": "Inicio rápido: {name}"
   },
   "tray": {
     "open": "Abrir",
     "quit": "Salir",
     "accounts": "Cuentas",
-    "actions": "Acciones"
+    "actions": "Acciones",
+    "game": "Juego",
+    "noGame": "Ninguno"
   },
   "sort": {
     "used": "Último uso",
@@ -162,7 +171,9 @@ window.LOCALES.es = {
 },
   "warn": {
     "clear_failed": "No se pudo restablecer: {items} (¿archivo en uso?).",
-    "launch_failed": "La cuenta cambió, pero el launcher no se inició: {message}"
+    "launch_failed": "La cuenta cambió, pero el launcher no se inició: {message}",
+    "game_launch_failed": "La cuenta cambió, pero el juego no se inició: {message}",
+    "game_not_found": "La cuenta cambió, pero el juego elegido ya no está instalado."
 },
   "errors": {
     "busy": "Hay otra operación en curso.",
@@ -189,6 +200,9 @@ window.LOCALES.es = {
     "game_running": "Hay un juego abierto desde el Launcher: {detail}.",
     "process_list_failed": "No se pudo obtener la lista de procesos en ejecución, así que no se cerró el Launcher.",
     "session_locked": "Los archivos de sesión del Launcher siguen en uso ({detail}), así que no se cambió nada. Asegúrate de que el Launcher esté cerrado por completo e inténtalo de nuevo.",
-    "rollback_failed": "El cambio falló y no se pudo restaurar la sesión anterior. Se conserva en {detail}."
+    "rollback_failed": "El cambio falló y no se pudo restaurar la sesión anterior. Se conserva en {detail}.",
+    "game_not_found": "Este juego ya no está instalado.",
+    "game_launcher_unregistered": "Epic Games Launcher no está registrado para abrir juegos. Ábrelo una vez y vuelve a intentarlo.",
+    "game_launch_failed": "Windows no pudo iniciar el juego (código {detail})."
 }
 };

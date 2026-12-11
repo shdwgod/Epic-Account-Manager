@@ -1,5 +1,5 @@
 /* Fake `window.api` so the UI can be developed in a normal browser (no Rust, no Windows).
-   Options via URL: ?empty  ?signedout  ?unsaved  ?many ?nolauncher ?game  (the "Smurf" profile plays an old password-protected one;
+   Options via URL: ?nogames  ?empty  ?signedout  ?unsaved  ?many ?nolauncher ?game  (the "Smurf" profile plays an old password-protected one;
    ?game pretends a game started by the Launcher is running, so switching and saving ask what to do with it) */
 (() => {
   const q = new URLSearchParams(location.search);
@@ -11,10 +11,15 @@
     { name: 'Luke – Fortnite', username: 'd4e5f60718293a4b5c6d7e8f90a1b2c3', saved: ago(60 * 24 * 90), lastUsed: ago(60 * 24 * 6), avatar: null, legacy: false, pinned: false, hue: 175 },
   ];
   if (q.has('many')) ['Kate', 'Ben', 'Olivia – Rocket League', 'Mike'].forEach((n, i) => profiles.push({ name: n, username: `e${i}e5f60718293a4b5c6d7e8f90a1b2c3d4`, saved: ago(60 * 24 * (i + 5)), lastUsed: ago(60 * 24 * (i + 8)), avatar: null, legacy: false, pinned: false, hue: null }));
-  let settings = { launchAfterSwitch: true, closeToTray: false, epicPath: '', resolvedEpicPath: 'C:\\Program Files (x86)\\Epic Games\\Launcher\\Portal\\Binaries\\Win32\\EpicGamesLauncher.exe' };
+  let settings = { launchAfterSwitch: true, closeToTray: false, quickGames: ['fn:fortnite:Fortnite'], quickGame: null, epicPath: '', resolvedEpicPath: 'C:\\Program Files (x86)\\Epic Games\\Launcher\\Portal\\Binaries\\Win32\\EpicGamesLauncher.exe' };
   if (q.has('nolauncher')) settings.resolvedEpicPath = '';
   let active = q.has('empty') || q.has('signedout') || q.has('unsaved') ? null : 'Main account';
   let running = true;
+  const games = [
+    { id: 'fn:fortnite:Fortnite', name: 'Fortnite' },
+    { id: 'ns:rl:RocketLeague', name: 'Rocket League' },
+    { id: 'ns:ff:Fall Guys', name: 'Fall Guys' },
+  ];
   const snap = () => ({ version: '2.1.0-dev', profiles: structuredClone(profiles), settings: { ...settings } });
   const ok = (data) => new Promise((r) => setTimeout(() => r({ ok: true, data }), 150));
   const fail = (error) => new Promise((r) => setTimeout(() => r({ ok: false, error }), 150));
@@ -45,7 +50,9 @@
     switchTo: (name, game) => { const p = find(name); if (!p) return fail('Profile does not exist.'); if (p.legacy) return fail('This profile was saved with a password by an older version. Sign in to that account and save it again.'); const asked = askGame(game); if (asked) return fail(asked); p.lastUsed = ago(0); active = name; running = settings.launchAfterSwitch; return new Promise((r) => setTimeout(() => r({ ok: true, data: snap() }), 1200)); },
     rename: (o, n) => { const p = find(o); if (!p) return fail('Profile does not exist.'); if (find(n)) return fail('A profile with this name already exists.'); p.name = n; if (active === o) active = n; return ok(snap()); },
     remove: (name) => { profiles = profiles.filter((p) => p.name !== name); if (active === name) active = null; return ok(snap()); },
-    settings: (patch) => { Object.assign(settings, patch); if (patch.epicPath === '') settings.resolvedEpicPath = 'C:\\Program Files (x86)\\Epic Games\\Launcher\\Portal\\Binaries\\Win32\\EpicGamesLauncher.exe'; return ok(snap()); },
+    games: () => ok(q.has('nogames') ? [] : games.map(({ id, name }) => ({ id, name }))),
+    launchGame: (id) => (games.some((g) => g.id === id) ? ok(true) : fail('This game is not installed any more.')),
+    settings: (patch) => { Object.assign(settings, patch); if (!settings.quickGames.includes(settings.quickGame)) settings.quickGame = null; if (patch.epicPath === '') settings.resolvedEpicPath = 'C:\\Program Files (x86)\\Epic Games\\Launcher\\Portal\\Binaries\\Win32\\EpicGamesLauncher.exe'; return ok(snap()); },
     browse: () => ok(null),
     launch: () => { running = true; return ok(true); },
     pickImage: () => ok(null),
