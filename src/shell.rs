@@ -5,6 +5,7 @@
 //! forwards each call to [`eam::app::App`] over wry's IPC channel.
 
 use eam::app::App;
+use eam::tray;
 use eam::win_ffi;
 use eam::winplat::WinPlatform;
 use raw_window_handle::{
@@ -20,7 +21,9 @@ use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::platform::windows::{IconExtWindows, WindowExtWindows};
-use tao::window::{Icon, WindowBuilder};
+use tao::window::{Icon, Window, WindowBuilder};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use wry::http::{header::CONTENT_TYPE, Request, Response};
 use wry::{NewWindowResponse, PageLoadEvent, WebContext, WebViewBuilder, WebViewBuilderExtWindows};
 
@@ -70,13 +73,56 @@ const BRIDGE_JS: &str = r#"
     setAvatar: (name, avatar) => call('setAvatar', { name, avatar }),
     setMeta: (name, meta) => call('setMeta', { name, ...meta }),
     openDataFolder: () => call('openDataFolder'),
+    tray: (menu) => call('tray', menu),
+    showWindow: () => call('showWindow'),
   });
 })();
 "#;
 
 enum UserEvent {
     Reply { id: u64, json: String },
+    Loaded,
     Show,
+    Tray(tray::Menu),
+    MenuClick(String),
+}
+
+fn show(window: &Window) {
+    window.set_visible(true);
+    window.set_minimized(false);
+    window.set_focus();
+}
+
+fn hide(window: &Window) {
+    // A second instance shows the window through Win32, which tao does not notice. Setting it
+    // visible first brings tao's state back in line; otherwise hiding would be skipped as a no-op.
+    window.set_visible(true);
+    window.set_visible(false);
+}
+
+fn tray_menu(model: &tray::Menu) -> tray_icon::menu::Result<Menu> {
+    let menu = Menu::new();
+    for (index, account) in model.accounts.iter().enumerate() {
+        let item = CheckMenuItem::with_id(tray::account_id(index), &account.label, account.enabled, account.checked, None);
+        menu.append(&item)?;
+    }
+    if !model.accounts.is_empty() {
+        menu.append(&PredefinedMenuItem::separator())?;
+    }
+    menu.append(&MenuItem::with_id(tray::OPEN_ID, &model.open, true, None))?;
+    menu.append(&MenuItem::with_id(tray::QUIT_ID, &model.quit, true, None))?;
+    Ok(menu)
+}
+
+/// `None` when Windows refuses the icon; the window then keeps closing the app as usual.
+fn create_tray(menu: Menu) -> Option<TrayIcon> {
+    TrayIconBuilder::new()
+        .with_icon(tray_icon::Icon::from_resource(1, None).ok()?)
+        .with_tooltip(TITLE)
+        .with_menu(Box::new(menu))
+        .with_menu_on_left_click(false)
+        .build()
+        .ok()
 }
 
 /// Lets native dialogs be modal to the main window while running on a worker thread.
@@ -140,6 +186,18 @@ fn handle_ipc(req: Request<String>, app: &Arc<App>, proxy: &EventLoopProxy<UserE
     let Some(id) = msg.get("id").and_then(Value::as_u64) else { return };
     let cmd = msg.get("cmd").and_then(Value::as_str).unwrap_or("").to_string();
     let arg = msg.get("arg").cloned().unwrap_or(Value::Null);
+
+    // Window and tray commands belong to the UI thread, and have to be applied in the order sent.
+    let window_event = match cmd.as_str() {
+        "tray" => Some(UserEvent::Tray(tray::Menu::from_arg(&arg))),
+        "showWindow" => Some(UserEvent::Show),
+        _ => None,
+    };
+    if let Some(event) = window_event {
+        let _ = proxy.send_event(event);
+        let _ = proxy.send_event(UserEvent::Reply { id, json: r#"{"ok":true,"data":null}"#.to_string() });
+        return;
+    }
 
     let app = Arc::clone(app);
     let proxy = proxy.clone();
@@ -219,7 +277,7 @@ fn try_run() -> Result<(), String> {
         .with_drag_drop_handler(|_event| true) // swallow file drops instead of navigating to them
         .with_on_page_load_handler(move |event, _url| {
             if matches!(event, PageLoadEvent::Finished) {
-                let _ = load_proxy.send_event(UserEvent::Show);
+                let _ = load_proxy.send_event(UserEvent::Loaded);
             }
         })
         .with_devtools(false)
@@ -239,8 +297,23 @@ fn try_run() -> Result<(), String> {
     let fallback = proxy.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(3));
-        let _ = fallback.send_event(UserEvent::Show);
+        let _ = fallback.send_event(UserEvent::Loaded);
     });
+
+    let menu_proxy = proxy.clone();
+    MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
+        let _ = menu_proxy.send_event(UserEvent::MenuClick(event.id.0));
+    })));
+    let icon_proxy = proxy.clone();
+    TrayIconEvent::set_event_handler(Some(move |event| {
+        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+            let _ = icon_proxy.send_event(UserEvent::Show);
+        }
+    }));
+
+    let mut loaded = false;
+    let mut icon: Option<TrayIcon> = None;
+    let mut model: Option<tray::Menu> = None;
 
     event_loop.run(move |event, _target, control_flow| {
         let _keep_alive = &context;
@@ -249,13 +322,53 @@ fn try_run() -> Result<(), String> {
             Event::UserEvent(UserEvent::Reply { id, json }) => {
                 let _ = webview.evaluate_script(&format!("window.__eamReply({id},{json})"));
             }
-            Event::UserEvent(UserEvent::Show) => {
-                if !window.is_visible() {
-                    window.set_visible(true);
-                    window.set_focus();
+            Event::UserEvent(UserEvent::Loaded) => {
+                // Only once: the fallback timer must not reopen a window already closed to the tray.
+                if !loaded {
+                    loaded = true;
+                    show(&window);
                 }
             }
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *control_flow = ControlFlow::Exit,
+            Event::UserEvent(UserEvent::Show) => show(&window),
+            Event::UserEvent(UserEvent::Tray(next)) => {
+                if let Ok(menu) = tray_menu(&next) {
+                    match &icon {
+                        Some(icon) => icon.set_menu(Some(Box::new(menu))),
+                        None => icon = create_tray(menu),
+                    }
+                    model = Some(next);
+                }
+            }
+            Event::UserEvent(UserEvent::MenuClick(id)) => {
+                match model.as_ref().and_then(|model| model.action(&id)) {
+                    Some(tray::Action::Open) => show(&window),
+                    Some(tray::Action::Quit) => {
+                        app.wait_idle();
+                        // The event loop ends the process without running destructors.
+                        icon.take();
+                        *control_flow = ControlFlow::Exit;
+                    }
+                    Some(tray::Action::Switch(name)) => {
+                        let _ = webview.evaluate_script(&format!("window.__eamTraySwitch({})", Value::String(name)));
+                    }
+                    None => {}
+                }
+                // Windows toggles the check mark on click; only a finished switch may move it.
+                if let (Some(icon), Some(model)) = (&icon, &model) {
+                    if let Ok(menu) = tray_menu(model) {
+                        icon.set_menu(Some(Box::new(menu)));
+                    }
+                }
+            }
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
+                if icon.is_some() && app.close_to_tray() {
+                    hide(&window);
+                } else {
+                    app.wait_idle();
+                    icon.take();
+                    *control_flow = ControlFlow::Exit;
+                }
+            }
             _ => {}
         }
     })

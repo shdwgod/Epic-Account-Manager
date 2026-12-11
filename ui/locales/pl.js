@@ -109,6 +109,8 @@ window.LOCALES.pl = {
     "general": "Ogólne",
     "launch": "Otwórz Epic Games Launcher po przełączeniu",
     "launchText": "Uruchamia Launcher z już zalogowanym nowym kontem.",
+    "tray": "Działaj w zasobniku",
+    "trayText": "Zamknięcie okna tylko je chowa. Konta przełączysz i aplikację zamkniesz z ikony w zasobniku.",
     "order": "Sortuj konta według",
     "orderText": "Przypięte konta zawsze zostają na początku.",
     "launcherSection": "Epic Games Launcher",
@@ -127,6 +129,10 @@ window.LOCALES.pl = {
     "openData": "Otwórz folder",
     "language": "Język",
     "languageText": "Język interfejsu. Nazwy kont się nie zmieniają."
+  },
+  "tray": {
+    "open": "Otwórz",
+    "quit": "Zakończ"
   },
   "sort": {
     "used": "Ostatnio używane",

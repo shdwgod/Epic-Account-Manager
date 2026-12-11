@@ -109,6 +109,8 @@ window.LOCALES.es = {
     "general": "General",
     "launch": "Abrir Epic Games Launcher al cambiar de cuenta",
     "launchText": "Inicia el Launcher con la nueva cuenta ya conectada.",
+    "tray": "Seguir en la bandeja del sistema",
+    "trayText": "Al cerrar la ventana solo se oculta. Cambia de cuenta o sal desde el icono de la bandeja.",
     "order": "Ordenar cuentas por",
     "orderText": "Las cuentas fijadas siempre aparecen delante.",
     "launcherSection": "Epic Games Launcher",
@@ -127,6 +129,10 @@ window.LOCALES.es = {
     "openData": "Abrir carpeta",
     "language": "Idioma",
     "languageText": "Idioma de la interfaz. Los nombres de las cuentas no cambian."
+  },
+  "tray": {
+    "open": "Abrir",
+    "quit": "Salir"
   },
   "sort": {
     "used": "Último uso",

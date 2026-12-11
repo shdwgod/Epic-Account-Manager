@@ -76,6 +76,15 @@ impl App {
         self.ops.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    pub fn close_to_tray(&self) -> bool {
+        self.store.load().is_ok_and(|db| db.settings.close_to_tray)
+    }
+
+    /// Exiting in the middle of a switch would leave the Launcher with half a session.
+    pub fn wait_idle(&self) {
+        drop(self.wait_lock());
+    }
+
     /// Run one command by name. Never panics on bad input; always returns an envelope.
     pub fn call(&self, cmd: &str, arg: &Value) -> Value {
         envelope(self.dispatch(cmd, arg))
@@ -158,6 +167,7 @@ impl App {
             "profiles": profiles,
             "settings": {
                 "launchAfterSwitch": db.settings.launch_after_switch,
+                "closeToTray": db.settings.close_to_tray,
                 "epicPath": db.settings.epic_path,
                 "resolvedEpicPath": self.epic_path(db).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
             }
@@ -440,6 +450,9 @@ impl App {
         let mut db = self.store.load()?;
         if let Some(b) = patch.get("launchAfterSwitch").and_then(Value::as_bool) {
             db.settings.launch_after_switch = b;
+        }
+        if let Some(b) = patch.get("closeToTray").and_then(Value::as_bool) {
+            db.settings.close_to_tray = b;
         }
         if let Some(s) = patch.get("epicPath").and_then(Value::as_str) {
             db.settings.epic_path = s.to_string();

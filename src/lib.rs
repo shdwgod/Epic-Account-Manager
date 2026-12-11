@@ -9,6 +9,7 @@ pub mod model;
 pub mod platform;
 pub mod snapshot;
 pub mod store;
+pub mod tray;
 
 /// Raw Win32 wrappers (DPAPI, Credential Manager, single-instance mutex).
 #[cfg(any(windows, feature = "win-ffi-check"))]

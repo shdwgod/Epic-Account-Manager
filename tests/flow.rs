@@ -1092,3 +1092,37 @@ fn a_session_that_cannot_be_put_back_is_reported_with_its_backup_folder() {
     assert_eq!(fs::read_to_string(backup.join("auth/session.dat")).unwrap(), "SESSION-BOB");
     assert_eq!(*fake.starts.lock().unwrap(), 0, "the Launcher stays closed on a broken session");
 }
+
+// ---- staying in the tray -------------------------------------------------------------------
+
+#[test]
+fn closing_to_the_tray_is_off_until_it_is_turned_on() {
+    let (_d, _fake, app) = setup();
+    assert!(!app.close_to_tray());
+    assert_eq!(ok(app.call("state", &json!({})))["settings"]["closeToTray"], json!(false));
+
+    let st = ok(app.call("settings", &json!({ "closeToTray": true })));
+
+    assert_eq!(st["settings"]["closeToTray"], json!(true));
+    assert_eq!(st["settings"]["launchAfterSwitch"], json!(true), "other settings are left alone");
+    assert!(app.close_to_tray());
+}
+
+#[test]
+fn quitting_can_wait_for_a_running_switch_to_finish() {
+    let (_d, fake, app) = two_accounts();
+    *fake.running.lock().unwrap() = true;
+    *fake.exit_delay.lock().unwrap() = Duration::from_millis(400);
+    let app = Arc::new(app);
+
+    let switching = {
+        let app = Arc::clone(&app);
+        std::thread::spawn(move || switch(&app, "Alice"))
+    };
+    std::thread::sleep(Duration::from_millis(150));
+    app.wait_idle();
+
+    assert_eq!(fake.session(), "SESSION-ALICE");
+    assert_eq!(fake.read_token().unwrap().blob_hex, "a1a1");
+    ok(switching.join().unwrap());
+}

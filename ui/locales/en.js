@@ -109,6 +109,8 @@ window.LOCALES.en = {
     "general": "General",
     "launch": "Open Epic Games Launcher after switching",
     "launchText": "Starts the Launcher with the new account already signed in.",
+    "tray": "Keep running in the tray",
+    "trayText": "Closing the window hides it. Switch accounts or quit from the tray icon.",
     "order": "Order accounts by",
     "orderText": "Pinned accounts always stay in front.",
     "launcherSection": "Epic Games Launcher",
@@ -127,6 +129,10 @@ window.LOCALES.en = {
     "openData": "Open folder",
     "language": "Language",
     "languageText": "Language of the interface. Account names do not change."
+  },
+  "tray": {
+    "open": "Open",
+    "quit": "Quit"
   },
   "sort": {
     "used": "Last used",

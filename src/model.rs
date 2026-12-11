@@ -38,11 +38,14 @@ pub struct Settings {
     pub epic_path: String,
     #[serde(default)]
     pub active_profile: Option<String>,
+    /// Closing the window hides it instead of exiting.
+    #[serde(default)]
+    pub close_to_tray: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { launch_after_switch: true, epic_path: String::new(), active_profile: None }
+        Settings { launch_after_switch: true, epic_path: String::new(), active_profile: None, close_to_tray: false }
     }
 }
 

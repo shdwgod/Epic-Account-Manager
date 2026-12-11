@@ -30,6 +30,7 @@
 - **Native Windows installer**: Start Menu and optional desktop shortcuts, clean uninstall, no Node.js or Electron
 - **Safe**: the previous session is backed up before every switch
 - **Games stay open**: only the Launcher is closed. If a game started from it is running, you choose whether it stays open or is closed too
+- **Tray icon**: switch accounts from its right-click menu, and optionally keep the app running there when you close the window
 
 > Works with the new **Preview Launcher** only.
 
