@@ -83,6 +83,8 @@ window.LOCALES.pl = {
     "choose": "Wybierz obraz…",
     "remove": "Usuń obraz",
     "color": "Kolor",
+    "note": "Komentarz do konta",
+    "notePlaceholder": "np. Daily, Smurf, Ranked grind",
     "auto": "Auto",
     "confirm": "Zapisz zmiany",
     "done": "Zaktualizowano profil",
