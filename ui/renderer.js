@@ -171,9 +171,28 @@ function surface() { if (fromTray) window.api.showWindow(); }
 
 function syncTray() {
   const menu = {
-    accounts: sortedProfiles().map((p) => ({ name: p.name, checked: p.name === session?.activeProfile, enabled: !p.legacy })),
+    accounts: sortedProfiles().map((p) => ({
+      name: p.name,
+      checked: p.name === session?.activeProfile,
+      enabled: !p.legacy,
+      lastUsed: p.lastUsed || null,
+      note: p.legacy ? t('tile.legacyShort') : null,
+    })),
     open: t('tray.open'),
     quit: t('tray.quit'),
+    locale: I18N.locale,
+    // The popup works out "Used {when}" itself, each time it opens, so the text goes over as a template.
+    text: {
+      accounts: t('tray.accounts'),
+      actions: t('tray.actions'),
+      add: t('tile.add'),
+      settings: t('bar.settings'),
+      edit: t('menu.edit'),
+      active: t('tile.active'),
+      used: t('tile.used', { when: '{when}' }),
+      never: t('tile.neverUsed'),
+      now: t('rel.now'),
+    },
   };
   const key = JSON.stringify(menu);
   if (key === sentTrayMenu) return;
@@ -181,7 +200,7 @@ function syncTray() {
   window.api.tray(menu);
 }
 
-/* Called by the native menu. It goes through the on-screen switch, so the game question, warnings
+/* Called by the tray menu. It goes through the on-screen switch, so the game question, warnings
    and errors behave the same. */
 window.__eamTraySwitch = async (name) => {
   const p = state.profiles.find((x) => x.name === name);
@@ -196,6 +215,16 @@ window.__eamTraySwitch = async (name) => {
   } finally {
     fromTray = false;
   }
+};
+
+/* The rest of the tray menu: the window is already up, this takes it to the right place. */
+window.__eamTrayOpen = (command, name) => {
+  if (busy) return;
+  if (view !== 'home') showView('home');
+  if (openDialogCtl) openDialogCtl.close(null);
+  if (command === 'settings') openSettings();
+  else if (command === 'add') addAccount();
+  else if (command === 'edit') { const p = state.profiles.find((x) => x.name === name); if (p) doEdit(p); }
 };
 
 /* ---------------------------------------------------------- busy / toasts */
@@ -419,7 +448,7 @@ function renderTile(p, index, animate) {
 function renderAddTile(index, animate) {
   const unsaved = !!session?.username && !activeProfile();
   const label = unsaved ? t('tile.saveNamed', { name: session.displayName || shortId(session.username) }) : t('tile.add');
-  const main = h('button', { type: 'button', class: 'tile-main', 'aria-label': label, onclick: unsaved ? () => doSave() : showAddHelp },
+  const main = h('button', { type: 'button', class: 'tile-main', 'aria-label': label, onclick: addAccount },
     h('span', { class: 'tile-art' }, icon('plus')),
     h('span', { class: 'tile-name', title: label }, h('span', { class: 'tile-name-text' }, label)));
   const tile = h('article', { class: `tile add${unsaved ? ' cta' : ''}${animate ? ' enter' : ''}`, role: 'listitem' }, main);
@@ -443,6 +472,11 @@ function renderGrid() {
 
 function renderSteps() {
   return h('ol', { class: 'steps' }, h('li', {}, t('empty.step1')), h('li', {}, t('empty.step2')), h('li', {}, t('empty.step3')));
+}
+
+/* Saves the account the Launcher is signed in to when it is not saved yet, otherwise explains how to add one. */
+function addAccount() {
+  if (session?.username && !activeProfile()) doSave(); else showAddHelp();
 }
 
 function showAddHelp() {

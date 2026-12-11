@@ -6,8 +6,12 @@ use crate::crypto::hex;
 use crate::error::{Error, Result};
 use crate::model::Token;
 use crate::platform::ProcessInfo;
+use crate::tray::Rect;
 use std::ptr::{null, null_mut};
-use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, LocalFree, ERROR_ALREADY_EXISTS, ERROR_NOT_FOUND, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, GetLastError, LocalFree, ERROR_ALREADY_EXISTS, ERROR_NOT_FOUND, INVALID_HANDLE_VALUE, POINT,
+};
+use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows_sys::Win32::Security::Credentials::{
     CredDeleteW, CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
 };
@@ -17,7 +21,7 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
 };
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+    FindWindowW, GetForegroundWindow, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
 };
 
 fn wide(s: &str) -> Vec<u16> {
@@ -171,5 +175,23 @@ pub fn process_snapshot() -> Result<Vec<ProcessInfo>> {
         }
         CloseHandle(snapshot);
         Ok(processes)
+    }
+}
+
+pub fn foreground_window() -> isize {
+    unsafe { GetForegroundWindow() as isize }
+}
+
+/// The part of the monitor nearest to a point that windows can use: the screen without the taskbar.
+pub fn work_area_near(x: i32, y: i32) -> Option<Rect> {
+    unsafe {
+        let monitor = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
+        let mut info: MONITORINFO = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(monitor, &mut info) == 0 {
+            return None;
+        }
+        let r = info.rcWork;
+        Some(Rect { left: r.left, top: r.top, right: r.right, bottom: r.bottom })
     }
 }

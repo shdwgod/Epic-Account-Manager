@@ -1,5 +1,6 @@
 //! The tray menu as the UI describes it. The UI owns the order and the wording, so both match the
-//! home screen and the chosen language; this module only turns that description into menu entries.
+//! home screen and the chosen language; this module only resolves what was clicked and decides
+//! where the popup goes.
 
 use serde_json::Value;
 
@@ -16,18 +17,26 @@ pub struct Menu {
     pub accounts: Vec<Account>,
     pub open: String,
     pub quit: String,
+    /// The description as the UI sent it; the popup page draws from it.
+    raw: Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     Open,
     Quit,
+    Add,
+    Settings,
     Switch(String),
+    Edit(String),
 }
 
 pub const OPEN_ID: &str = "open";
 pub const QUIT_ID: &str = "quit";
+pub const ADD_ID: &str = "add";
+pub const SETTINGS_ID: &str = "settings";
 const ACCOUNT_PREFIX: &str = "account:";
+const EDIT_PREFIX: &str = "edit:";
 
 pub fn account_id(index: usize) -> String {
     format!("{ACCOUNT_PREFIX}{index}")
@@ -60,19 +69,58 @@ impl Menu {
                 })
             })
             .collect();
-        Menu { accounts, open: text_or(arg, "open", "Open"), quit: text_or(arg, "quit", "Quit") }
+        Menu { accounts, open: text_or(arg, "open", "Open"), quit: text_or(arg, "quit", "Quit"), raw: arg.clone() }
+    }
+
+    pub fn json(&self) -> String {
+        self.raw.to_string()
     }
 
     pub fn action(&self, id: &str) -> Option<Action> {
         match id {
             OPEN_ID => Some(Action::Open),
             QUIT_ID => Some(Action::Quit),
+            ADD_ID => Some(Action::Add),
+            SETTINGS_ID => Some(Action::Settings),
             _ => {
+                if let Some(index) = id.strip_prefix(EDIT_PREFIX) {
+                    return self.accounts.get(index.parse::<usize>().ok()?).map(|account| Action::Edit(account.name.clone()));
+                }
                 let index: usize = id.strip_prefix(ACCOUNT_PREFIX)?.parse().ok()?;
-                self.accounts.get(index).map(|account| Action::Switch(account.name.clone()))
+                // A native menu cannot select a disabled entry; the popup has to refuse it as well.
+                self.accounts.get(index).filter(|account| account.enabled).map(|account| Action::Switch(account.name.clone()))
             }
         }
     }
+}
+
+/// A rectangle in physical screen pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rect {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+impl Rect {
+    pub fn center(&self) -> (i32, i32) {
+        ((self.left + self.right) / 2, (self.top + self.bottom) / 2)
+    }
+}
+
+/// Top-left corner for a popup of `size` next to the tray icon `anchor`, kept inside `work` (the
+/// screen minus the taskbar). It opens on the side of the icon facing the middle of the screen.
+pub fn popup_origin(anchor: Rect, size: (i32, i32), work: Rect) -> (i32, i32) {
+    let (width, height) = size;
+    let (anchor_x, anchor_y) = anchor.center();
+    let x = (anchor_x - width / 2).clamp(work.left, (work.right - width).max(work.left));
+    let y = if anchor_y >= (work.top + work.bottom) / 2 {
+        anchor.top.min(work.bottom) - height
+    } else {
+        anchor.bottom.max(work.top)
+    };
+    (x, y.clamp(work.top, (work.bottom - height).max(work.top)))
 }
 
 #[cfg(test)]
@@ -117,8 +165,50 @@ mod tests {
         let menu = menu();
         assert_eq!(menu.action(OPEN_ID), Some(Action::Open));
         assert_eq!(menu.action(QUIT_ID), Some(Action::Quit));
+        assert_eq!(menu.action(ADD_ID), Some(Action::Add));
+        assert_eq!(menu.action(SETTINGS_ID), Some(Action::Settings));
         assert_eq!(menu.action(&account_id(0)), Some(Action::Switch("Main".into())));
+        assert_eq!(menu.action("edit:1"), Some(Action::Edit("Tom & Jerry\t1".into())));
         assert_eq!(menu.action(&account_id(9)), None, "the list changed under the open menu");
+        assert_eq!(menu.action("edit:9"), None);
         assert_eq!(menu.action("nonsense"), None);
+    }
+
+    #[test]
+    fn a_disabled_account_cannot_be_switched_to_but_can_be_edited() {
+        let menu = menu();
+        assert_eq!(menu.action(&account_id(1)), None);
+        assert_eq!(menu.action("edit:1"), Some(Action::Edit("Tom & Jerry\t1".into())));
+    }
+
+    #[test]
+    fn the_popup_gets_the_description_untouched() {
+        let arg = json!({ "accounts": [{ "name": "Main", "lastUsed": "2026-12-01 10:00" }], "text": { "add": "Add account" } });
+        assert_eq!(serde_json::from_str::<Value>(&Menu::from_arg(&arg).json()).unwrap(), arg);
+    }
+
+    const WORK: Rect = Rect { left: 0, top: 0, right: 1920, bottom: 1040 };
+    const SIZE: (i32, i32) = (336, 400);
+
+    fn icon(x: i32, y: i32) -> Rect {
+        Rect { left: x, top: y, right: x + 24, bottom: y + 24 }
+    }
+
+    #[test]
+    fn the_popup_opens_above_an_icon_in_a_bottom_taskbar() {
+        assert_eq!(popup_origin(icon(1700, 1040), SIZE, WORK), (1712 - 168, 1040 - 400));
+    }
+
+    #[test]
+    fn the_popup_opens_below_an_icon_in_a_top_taskbar() {
+        let work = Rect { top: 48, ..WORK };
+        assert_eq!(popup_origin(icon(1700, 12), SIZE, work).1, 48);
+    }
+
+    #[test]
+    fn the_popup_stays_inside_the_work_area() {
+        assert_eq!(popup_origin(icon(1900, 1040), SIZE, WORK).0, 1920 - 336);
+        assert_eq!(popup_origin(icon(0, 1040), SIZE, WORK).0, 0);
+        assert_eq!(popup_origin(icon(1700, 1040), (336, 2000), WORK).1, 0, "a popup taller than the screen sticks to its top");
     }
 }
