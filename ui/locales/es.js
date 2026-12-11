@@ -83,6 +83,8 @@ window.LOCALES.es = {
     "choose": "Elegir imagen…",
     "remove": "Quitar imagen",
     "color": "Color",
+    "note": "Nota de la cuenta",
+    "notePlaceholder": "p. ej. Daily, Smurf, Ranked grind",
     "auto": "Auto",
     "confirm": "Guardar cambios",
     "done": "Perfil actualizado",
