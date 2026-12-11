@@ -21,7 +21,7 @@ use std::time::Duration;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
-use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
+use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 use windows_sys::Win32::UI::WindowsAndMessaging::{EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT};
 use tao::platform::windows::{IconExtWindows, WindowExtWindows};
 use tao::window::{Icon, Window, WindowBuilder};
@@ -97,6 +97,49 @@ enum UserEvent {
 }
 
 static FOREGROUND_PROXY: OnceLock<EventLoopProxy<UserEvent>> = OnceLock::new();
+
+/// Reports every change of the foreground window while it lives, so the tray popup can close the
+/// moment another window takes over. It exists only while the popup is open: a system-wide hook
+/// that is always on would wake the event loop for every window switch on the machine.
+pub(crate) struct ForegroundWatch(HWINEVENTHOOK);
+
+impl ForegroundWatch {
+    /// `None` when Windows refuses the hook. That only costs the popup its fastest way of closing
+    /// (it still closes on its own focus events), so it is never a reason to stop the app.
+    pub(crate) fn start() -> Option<ForegroundWatch> {
+        // SAFETY: the callback only reads a static and sends an event; it is called on this thread.
+        let hook = unsafe {
+            SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_FOREGROUND,
+                std::ptr::null_mut(),
+                Some(foreground_event),
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT,
+            )
+        };
+        (!hook.is_null()).then_some(ForegroundWatch(hook))
+    }
+}
+
+impl Drop for ForegroundWatch {
+    fn drop(&mut self) {
+        // SAFETY: the handle came from `SetWinEventHook` on this thread and is released once.
+        unsafe { UnhookWinEvent(self.0) };
+    }
+}
+
+/// Asks for one more look at the foreground window after `delay`. A focus change that happens while
+/// the popup is still settling is ignored, and nothing else would report it afterwards.
+pub(crate) fn recheck_foreground_in(delay: Duration) {
+    if let Some(proxy) = FOREGROUND_PROXY.get().cloned() {
+        std::thread::spawn(move || {
+            std::thread::sleep(delay);
+            let _ = proxy.send_event(UserEvent::ForegroundChanged);
+        });
+    }
+}
 
 unsafe extern "system" fn foreground_event(
     _hook: HWINEVENTHOOK,
@@ -312,20 +355,6 @@ fn try_run() -> Result<(), String> {
     let event_loop = builder.build();
     let proxy = event_loop.create_proxy();
     let _ = FOREGROUND_PROXY.set(proxy.clone());
-    let _foreground_hook = unsafe {
-        SetWinEventHook(
-            EVENT_SYSTEM_FOREGROUND,
-            EVENT_SYSTEM_FOREGROUND,
-            std::ptr::null_mut(),
-            Some(foreground_event),
-            0,
-            0,
-            WINEVENT_OUTOFCONTEXT,
-        )
-    };
-    if _foreground_hook.is_null() {
-        return Err("Could not register the Windows foreground event hook.".into());
-    }
 
     let window = WindowBuilder::new()
         .with_title(TITLE)
@@ -409,6 +438,7 @@ fn try_run() -> Result<(), String> {
     let mut loaded = false;
     let mut icon: Option<TrayIcon> = None;
     let mut model: Option<tray::Menu> = None;
+    let mut tooltip = TITLE.to_string();
 
     event_loop.run(move |event, _target, control_flow| {
         let _keep_alive = &context;
@@ -434,6 +464,7 @@ fn try_run() -> Result<(), String> {
             }
             Event::UserEvent(UserEvent::Show) => show(&window),
             Event::UserEvent(UserEvent::Tray(next)) => {
+                let wanted = next.tooltip(TITLE);
                 if let Some(popup) = &popup {
                     popup.render(&next);
                     if icon.is_none() {
@@ -446,6 +477,12 @@ fn try_run() -> Result<(), String> {
                         None => icon = create_tray(Some(menu)),
                     }
                     model = Some(next);
+                }
+                // The icon names the signed-in account, so a switch shows without opening anything.
+                if let Some(icon) = &icon {
+                    if tooltip != wanted && icon.set_tooltip(Some(&wanted)).is_ok() {
+                        tooltip = wanted;
+                    }
                 }
             }
             Event::UserEvent(UserEvent::MenuClick(id)) => {

@@ -2,7 +2,7 @@
 //! brings it up next to the icon, and it closes when the focus goes elsewhere. A native menu cannot
 //! be styled to match the app, which is why this is a page of its own.
 
-use crate::shell::{serve, HOST, ORIGIN};
+use crate::shell::{recheck_foreground_in, serve, ForegroundWatch, HOST, ORIGIN};
 use eam::tray::{self, Rect};
 use eam::win_ffi;
 use serde_json::Value;
@@ -40,6 +40,8 @@ pub struct Popup {
     anchor: Option<Rect>,
     hidden_at: Option<Instant>,
     shown_at: Option<Instant>,
+    /// Alive while the popup is open.
+    watch: Option<ForegroundWatch>,
 }
 
 fn message(req: Request<String>) -> Option<Message> {
@@ -99,7 +101,7 @@ impl Popup {
             .build(&window)
             .map_err(|e| e.to_string())?;
 
-        Ok(Popup { window, webview, height: MIN_HEIGHT, anchor: None, hidden_at: None, shown_at: None })
+        Ok(Popup { window, webview, height: MIN_HEIGHT, anchor: None, hidden_at: None, shown_at: None, watch: None })
     }
 
     pub fn id(&self) -> WindowId {
@@ -134,6 +136,8 @@ impl Popup {
         self.anchor = Some(anchor);
         self.place();
         self.shown_at = Some(Instant::now());
+        self.watch = ForegroundWatch::start();
+        recheck_foreground_in(SETTLE + Duration::from_millis(50));
         self.window.set_visible(true);
         self.window.set_focus();
         // Keys and the page's own blur event need the focus inside the page, not just on its window.
@@ -142,6 +146,7 @@ impl Popup {
     }
 
     pub fn hide(&mut self) {
+        self.watch = None;
         if self.window.is_visible() {
             self.window.set_visible(false);
             self.hidden_at = Some(Instant::now());
