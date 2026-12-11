@@ -35,6 +35,7 @@ jobs:
           node --check ui/locales/es.js
           node --check ui/locales/pl.js
           node --check ui/strings.js
+          node --check ui/segments.js
           node --check ui/renderer.js
           node --check ui-dev/mock-api.js
           node --check ui-dev/serve.mjs

@@ -143,7 +143,8 @@ window.LOCALES.pl = {
     "accounts": "Konta",
     "actions": "Akcje",
     "game": "Gra",
-    "noGame": "Brak"
+    "noGame": "Brak",
+    "launch": "Uruchom:"
   },
   "sort": {
     "used": "Ostatnio używane",

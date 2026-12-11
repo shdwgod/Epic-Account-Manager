@@ -14,6 +14,7 @@ const ICONS = {
 };
 
 const panel = document.getElementById('panel');
+const thumbOn = slidingThumb();
 let model = { accounts: [], games: [], text: {}, locale: 'en' };
 
 const post = (message) => window.ipc?.postMessage(JSON.stringify(message));
@@ -68,12 +69,32 @@ function accountRow(account, index, text) {
   return el('div', { class: `row${account.checked ? ' on' : ''}${account.enabled ? '' : ' off'}` }, pick, edit);
 }
 
-function gameRow(id, index, name, checked) {
-  return el('div', { class: `row${checked ? ' on' : ''}` },
-    el('button', {
-      type: 'button', class: 'pick', role: 'menuitemradio', 'aria-checked': String(checked), title: name,
-      onclick: () => choose(id === null ? 'game:none' : `game:${index}`),
-    }, el('span', { class: 'dot' }), el('span', { class: 'name' }, name)));
+/* The Launcher only gives a folder name, often run together ("rocketleague"), so initials cannot always be derived. */
+const SHORT_NAMES = { fortnite: 'FN', rocketleague: 'RL' };
+
+/* The bar has room for a few letters per game; the full name stays in the tooltip. */
+function shortName(name) {
+  const known = SHORT_NAMES[name.toLowerCase().replace(/[^a-z0-9]/g, '')];
+  if (known) return known;
+  const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return words.length > 1 ? words.map((word) => (/^\d+$/.test(word) ? word : word[0].toUpperCase())).join('') : name;
+}
+
+function segment(id, label, name, checked) {
+  return el('button', {
+    type: 'button', class: 'segment', role: 'menuitemradio', 'aria-checked': String(checked), title: name, 'aria-label': name,
+    onclick: () => choose(id),
+  }, label);
+}
+
+/* The game that starts after a switch. */
+function launchBar(text) {
+  const label = model.launch || 'Launch:';
+  return el('div', { class: 'launch', role: 'group', 'aria-label': label },
+    el('span', { class: 'launch-label' }, label),
+    el('div', { class: 'segments' },
+      segment('game:none', text.noGame || 'None', text.noGame || 'None', !model.games.some((game) => game.checked)),
+      ...model.games.map((game, index) => segment(`game:${index}`, shortName(game.name), game.name, !!game.checked))));
 }
 
 function actionRow(id, iconName, label, extra = '') {
@@ -89,14 +110,6 @@ function render() {
       el('div', { class: 'heading' }, text.accounts || ''),
       el('div', { class: 'list' }, ...model.accounts.map((account, index) => accountRow(account, index, text))));
   }
-  if (model.games?.length) {
-    parts.push(
-      el('div', { class: 'divider' }),
-      el('div', { class: 'heading' }, text.games || ''),
-      el('div', { class: 'list games' },
-        gameRow(null, -1, text.noGame || 'None', !model.games.some((game) => game.checked)),
-        ...model.games.map((game, index) => gameRow(game.id, index, game.name, !!game.checked))));
-  }
   parts.push(
     el('div', { class: 'divider' }),
     el('div', { class: 'actions' },
@@ -104,11 +117,15 @@ function render() {
       actionRow('add', 'plus', text.add || 'Add account'),
       actionRow('settings', 'gear', text.settings || 'Settings'),
       actionRow('quit', 'power', model.quit || 'Quit', ' quit')));
+  if (model.games?.length) parts.push(launchBar(text));
   panel.replaceChildren(...parts);
+  const segments = panel.querySelector('.segments');
+  if (segments) thumbOn(segments);
 }
 
 window.__eamTray = (next) => {
   model = { accounts: [], games: [], text: {}, locale: 'en', ...next };
+  panel.classList.remove('in'); // an update to an open menu must not replay the entrance
   render();
 };
 
@@ -128,14 +145,16 @@ window.addEventListener('blur', () => post({ cmd: 'blur' }));
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { post({ cmd: 'hide' }); return; }
-  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+  const sideways = document.activeElement?.classList.contains('segment') ? { ArrowLeft: 'ArrowUp', ArrowRight: 'ArrowDown' }[e.key] : null;
+  const key = sideways || e.key;
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) return;
   e.preventDefault();
   // Only the main button of a row takes part: the pencil is reached with Tab.
-  const items = [...panel.querySelectorAll('.pick:not(:disabled), .action')];
+  const items = [...panel.querySelectorAll('.pick:not(:disabled), .action, .segment')];
   if (!items.length) return;
   const at = items.indexOf(document.activeElement);
-  const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1
-    : e.key === 'ArrowDown' ? (at + 1) % items.length : (at <= 0 ? items.length - 1 : at - 1);
+  const next = key === 'Home' ? 0 : key === 'End' ? items.length - 1
+    : key === 'ArrowDown' ? (at + 1) % items.length : (at <= 0 ? items.length - 1 : at - 1);
   items[next].focus();
 });
 
