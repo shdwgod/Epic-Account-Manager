@@ -16,11 +16,12 @@ use serde_json::Value;
 use std::borrow::Cow;
 use std::num::NonZeroIsize;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
+use windows_sys::Win32::UI::WindowsAndMessaging::{SetWinEventHook, UnhookWinEvent, WINEVENT_OUTOFCONTEXT, EVENT_SYSTEM_FOREGROUND};
 use tao::platform::windows::{IconExtWindows, WindowExtWindows};
 use tao::window::{Icon, Window, WindowBuilder};
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -91,6 +92,25 @@ enum UserEvent {
     MenuClick(String),
     OpenTray(tray::Rect),
     Popup(popup::Message),
+    ForegroundChanged,
+}
+
+static FOREGROUND_PROXY: OnceLock<EventLoopProxy<UserEvent>> = OnceLock::new();
+
+unsafe extern "system" fn foreground_event(
+    _hook: windows_sys::Win32::UI::WindowsAndMessaging::HWINEVENTHOOK,
+    event: u32,
+    _hwnd: windows_sys::Win32::Foundation::HWND,
+    _object: i32,
+    _child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    if event == EVENT_SYSTEM_FOREGROUND {
+        if let Some(proxy) = FOREGROUND_PROXY.get() {
+            let _ = proxy.send_event(UserEvent::ForegroundChanged);
+        }
+    }
 }
 
 fn show(window: &Window) {
@@ -290,6 +310,21 @@ fn try_run() -> Result<(), String> {
     let mut builder = EventLoopBuilder::<UserEvent>::with_user_event();
     let event_loop = builder.build();
     let proxy = event_loop.create_proxy();
+    let _ = FOREGROUND_PROXY.set(proxy.clone());
+    let foreground_hook = unsafe {
+        SetWinEventHook(
+            EVENT_SYSTEM_FOREGROUND,
+            EVENT_SYSTEM_FOREGROUND,
+            std::ptr::null_mut(),
+            Some(foreground_event),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        )
+    };
+    if foreground_hook.is_null() {
+        return Err("Could not register the Windows foreground event hook.".into());
+    }
 
     let window = WindowBuilder::new()
         .with_title(TITLE)
@@ -378,7 +413,8 @@ fn try_run() -> Result<(), String> {
         let _keep_alive = &context;
         *control_flow = ControlFlow::Wait;
         match event {
-            Event::MainEventsCleared => {
+
+            Event::UserEvent(UserEvent::ForegroundChanged) => {
                 if let Some(popup) = popup.as_mut() {
                     if popup.is_visible() {
                         popup.lost_focus();
@@ -467,11 +503,7 @@ fn try_run() -> Result<(), String> {
             _ => {}
         }
         if !matches!(*control_flow, ControlFlow::Exit) {
-            *control_flow = if popup.as_ref().is_some_and(Popup::is_visible) {
-                ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(100))
-            } else {
-                ControlFlow::Wait
-            };
+            *control_flow = ControlFlow::Wait;
         }
     })
 }
