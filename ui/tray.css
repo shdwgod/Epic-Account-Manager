@@ -1,7 +1,7 @@
-/* The tray popup: a frameless, transparent window, so everything visible is the .panel and the room
-   around it is for the shadow. The window is --w plus twice --gap wide (WIDTH in src/popup.rs). */
+/* The tray popup: a frameless window that is exactly the .panel (--w is WIDTH in src/popup.rs). Windows
+   draws its shadow and rounds its corners. */
 :root {
-  --w: 312px; --gap: 12px;
+  --w: 312px;
   --panel: #131316; --line: rgba(255, 255, 255, .09);
   --text: #f4f4f5; --muted: #8f8f99; --faint: #5a5a63; --hover: rgba(255, 255, 255, .07);
   --live: #3ecf8e; --warn: #e8b05a; --danger: #f0707c;
@@ -9,18 +9,16 @@
   font-family: var(--font); color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; }
-html, body { background: transparent; color: var(--text); font-size: 14px; line-height: 1.4; overflow: hidden; user-select: none; -webkit-user-select: none; }
+html, body { background: var(--panel); color: var(--text); font-size: 14px; line-height: 1.4; overflow: hidden; user-select: none; -webkit-user-select: none; }
 button { font: inherit; color: inherit; cursor: default; border: 0; background: none; text-align: left; }
 svg { width: 18px; height: 18px; flex: none; }
 :focus { outline: none; }
 
 .panel {
-  width: var(--w); margin: var(--gap); padding: 8px; border-radius: 16px;
-  background: var(--panel); border: 1px solid var(--line);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, .55), 0 2px 10px rgba(0, 0, 0, .4);
+  width: var(--w); padding: 8px; background: var(--panel); border: 1px solid var(--line);
 }
 .panel.in { animation: rise .16s cubic-bezier(.2, .8, .2, 1); }
-@keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.985); } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .panel.in { animation: none; } }
 
 .heading { padding: 10px 12px 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); }

@@ -11,6 +11,7 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{
     CloseHandle, GetLastError, LocalFree, ERROR_ALREADY_EXISTS, ERROR_NOT_FOUND, INVALID_HANDLE_VALUE, POINT,
 };
+use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows_sys::Win32::Security::Credentials::{
     CredDeleteW, CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
@@ -175,6 +176,19 @@ pub fn process_snapshot() -> Result<Vec<ProcessInfo>> {
         }
         CloseHandle(snapshot);
         Ok(processes)
+    }
+}
+
+/// Rounded corners for a window without a frame (Windows 11; older versions ignore the request).
+pub fn round_corners(hwnd: isize) {
+    unsafe {
+        let preference = DWMWCP_ROUND;
+        DwmSetWindowAttribute(
+            hwnd as _,
+            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+            &preference as *const _ as *const _,
+            std::mem::size_of_val(&preference) as u32,
+        );
     }
 }
 
