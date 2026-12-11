@@ -49,11 +49,22 @@ pub struct Settings {
     /// The one of `quick_games` that is closed and started again on every switch.
     #[serde(default)]
     pub quick_game: Option<String>,
+    /// Ask before a switch with a quick game closes a running one.
+    #[serde(default = "yes")]
+    pub confirm_game_close: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { launch_after_switch: true, epic_path: String::new(), active_profile: None, close_to_tray: false, quick_games: Vec::new(), quick_game: None }
+        Settings {
+            launch_after_switch: true,
+            epic_path: String::new(),
+            active_profile: None,
+            close_to_tray: false,
+            quick_games: Vec::new(),
+            quick_game: None,
+            confirm_game_close: true,
+        }
     }
 }
 

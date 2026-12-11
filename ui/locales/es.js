@@ -132,7 +132,9 @@ window.LOCALES.es = {
     "language": "Idioma",
     "languageText": "Idioma de la interfaz. Los nombres de las cuentas no cambian.",
     "gamesSection": "Juegos de inicio rápido",
-    "gamesHelp": "Se ofrecen en el menú de la bandeja. El juego elegido allí se cierra y se vuelve a abrir con la nueva cuenta en cada cambio.",
+    "gamesHelp": "Se ofrecen en la ventana principal y en el menú de la bandeja. El juego elegido se abre con la nueva cuenta tras cada cambio.",
+    "confirmClose": "Preguntar antes de cerrar un juego",
+    "confirmCloseText": "Si se desactiva, el juego en ejecución se cierra sin preguntar.",
     "gamesNone": "No se encontraron juegos instalados. Instala un juego en Epic Games Launcher y aparecerá aquí.",
     "gameActive": "Se inicia tras cada cambio",
     "gameToggle": "Inicio rápido: {name}"

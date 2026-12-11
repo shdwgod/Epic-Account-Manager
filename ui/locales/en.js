@@ -132,7 +132,9 @@ window.LOCALES.en = {
     "language": "Language",
     "languageText": "Language of the interface. Account names do not change.",
     "gamesSection": "Quick launch games",
-    "gamesHelp": "Offered in the tray menu. The game chosen there is closed and started again with the new account on every switch.",
+    "gamesHelp": "Offered in the main window and the tray menu. The chosen game starts with the new account after every switch.",
+    "confirmClose": "Ask before closing a game",
+    "confirmCloseText": "When off, a running game is closed without asking.",
     "gamesNone": "No installed games found. Install a game in the Epic Games Launcher and it will appear here.",
     "gameActive": "Starts after every switch",
     "gameToggle": "Quick launch: {name}"
