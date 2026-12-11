@@ -11,7 +11,7 @@
 
 
 ### Changed
-- **Animations throughout the app.** Views slide between Home and Settings; dialogs, menus and toasts animate in and out (a dialog shakes on a validation error); tiles glide to their new place when accounts are pinned, sorted or searched, grow in when added and shrink away when deleted, and lean towards the pointer on hover; switches spring, live status dots pulse, the background glow drifts, and the tray menu lists its accounts one by one. Everything respects the system's reduced-motion setting.
+- **Animations throughout the app.** Views slide between Home and Settings; dialogs, menus and toasts animate in and out (a dialog shakes on a validation error); tiles glide to their new place when accounts are pinned, sorted or searched, grow in when added and shrink away when deleted, and lean towards the pointer on hover; switches spring, live status dots pulse, the background glow drifts, and the tray menu lists its accounts one by one.
 - **The tray menu is a custom popup** instead of the native Windows menu: accounts with the time of last use, an active-account indicator and an edit button, plus Add account, Settings and Quit. It opens next to the tray icon on right-click and closes when it loses focus. If the popup cannot be created, the native menu is used.
 - **The installer defaults to a per-user installation**, so a new installation does not require administrator rights. An all-users installation remains available and requires administrator rights. Updates preserve the previous installation mode.
 - **App icon**

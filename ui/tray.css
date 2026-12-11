@@ -25,9 +25,6 @@ svg { width: 18px; height: 18px; flex: none; }
 .panel.in > .list { animation: none; }
 .panel.in .list > .row { animation: rise .3s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(30ms + min(var(--i, 0), 8) * 28ms); }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
-}
 
 .heading { padding: 7px 10px 3px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
 .divider { height: 1px; margin: 6px 8px; background: var(--line); }

@@ -381,10 +381,6 @@ label.setting:active .switch input:checked + .slider::after, .switch input:check
 .toast button { font-weight: 600; color: var(--accent); padding: 4px 8px; border-radius: 6px; }
 .toast button:hover { background: var(--hover); }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
-  .busy-art::after { animation: spin 2.4s linear infinite !important; }
-}
 @media (max-width: 860px) {
   .status { border-radius: 22px; }
   .stage { padding: 0 20px 40px; }
