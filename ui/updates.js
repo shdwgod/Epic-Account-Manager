@@ -3,7 +3,15 @@
 // Preserve the result if Settings is rebuilt (navigation or a language change).
 const updates = { release: null, pending: '', error: null, downloaded: false };
 
-async function requestUpdate(action) {
+let startupChecked = false;
+
+function checkAtStartup() {
+  if (startupChecked) return;
+  startupChecked = true;
+  return requestUpdate('checkUpdate', true);
+}
+
+async function requestUpdate(action, startup = false) {
   if (updates.pending) return;
   updates.pending = action;
   updates.error = null;
@@ -13,8 +21,11 @@ async function requestUpdate(action) {
     if (action === 'checkUpdate') {
       updates.release = reply.ok ? reply.data : null;
       updates.downloaded = false;
+      const available = !!updates.release?.newer;
+      $('#btnSettings')?.classList.toggle('has-update', available);
+      if (startup && available) toast(t('updates.notice', { version: updates.release.version }));
     }
-    if (!reply.ok) updates.error = reply.error;
+    if (!reply.ok && !startup) updates.error = reply.error;
     else if (action === 'downloadUpdate') updates.downloaded = true;
   } finally {
     updates.pending = '';

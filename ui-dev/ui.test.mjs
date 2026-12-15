@@ -50,7 +50,7 @@ test('translations resolve nested keys, preserve literal names and fall back to 
   assert.equal(I18N.setLocale('unknown'), 'en');
 });
 
-test('checking is manual and concurrent clicks share a single pending request', async () => {
+test('manual checks and concurrent clicks share a single pending request', async () => {
   let checks = 0;
   let downloads = 0;
   let finish;
@@ -79,4 +79,22 @@ test('checking is manual and concurrent clicks share a single pending request', 
   assert.equal(downloads, 1);
   assert.equal(vm.runInContext('updates.downloaded', context), false);
   assert.equal(vm.runInContext('updates.error.code', context), 'update_unverified');
+});
+
+test('startup checks once, only announces newer versions and never downloads', async () => {
+  for (const reply of [{ ok: false, error: 'offline' }, { ok: true, data: { newer: false } },
+    { ok: true, data: { version: '2.5.0', newer: true } }]) {
+    let calls = 0;
+    const notices = [];
+    const context = vm.createContext({
+      window: { api: { checkUpdate: () => { calls++; return reply; } } },
+      rpc: (value) => value, $: () => null, t: (_, vars) => vars.version, toast: (text) => notices.push(text),
+    });
+    vm.runInContext(readFileSync(new URL('../ui/updates.js', import.meta.url), 'utf8'), context);
+    await context.checkAtStartup();
+    await context.checkAtStartup();
+    assert.equal(calls, 1);
+    assert.deepEqual(notices, reply.data?.newer ? ['2.5.0'] : []);
+    assert.equal(vm.runInContext('updates.error', context), null);
+  }
 });

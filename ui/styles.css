@@ -71,6 +71,8 @@ body:has(#viewSettings:not([hidden])) .ambient { opacity: 0; }
 .icon-btn.round:hover { background: rgba(255, 255, 255, .1); }
 .icon-btn:active { transform: scale(.9); transition-duration: .08s; }
 .icon-btn svg { transition: transform .5s var(--ease-out); }
+#btnSettings.has-update { position: relative; }
+#btnSettings.has-update::after { content: ''; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 #btnSettings:hover svg { transform: rotate(75deg); }
 
 /* ---- top bar ---- */

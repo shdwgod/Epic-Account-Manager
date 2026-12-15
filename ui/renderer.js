@@ -1053,6 +1053,7 @@ async function init() {
   if (data) applyState(data);
   refreshGames();
   refreshStatus();
+  void checkAtStartup();
   setInterval(refreshStatus, 5000);
   window.addEventListener('focus', refreshStatus);
   window.addEventListener('focus', refreshGames);

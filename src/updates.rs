@@ -1,4 +1,4 @@
-//! Manual checks only. The renderer never supplies a URL, a filename or a checksum.
+//! Startup and manual checks. Downloads require a separate request. The renderer never supplies a URL, a filename or a checksum.
 use crate::error::{Error, Result};
 use crate::platform::Platform;
 use crate::winhttp::get;
