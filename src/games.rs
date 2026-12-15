@@ -44,19 +44,6 @@ fn text(value: &Option<String>) -> &str {
     value.as_deref().map(str::trim).unwrap_or("")
 }
 
-fn game(namespace: &str, item_id: &str, artifact_id: &str, dir: &str) -> Option<InstalledGame> {
-    if dir.is_empty() {
-        return None;
-    }
-    Some(InstalledGame {
-        id: format!("{namespace}:{item_id}:{artifact_id}"),
-        name: display_name(dir, artifact_id),
-        dir: dir.to_string(),
-        uri: launch_uri(namespace, item_id, artifact_id)?,
-        exe: None,
-    })
-}
-
 impl Record {
     fn written_at(&self) -> Option<DateTime<FixedOffset>> {
         DateTime::parse_from_rfc3339(text(&self.written_at)).ok()
@@ -64,12 +51,21 @@ impl Record {
 
     fn into_game(self) -> Option<InstalledGame> {
         // Without an executable it is not something that starts (redistributables, add-ons).
-        if text(&self.launch_executable).is_empty() {
+        let dir = text(&self.dir);
+        let executable = text(&self.launch_executable);
+        if dir.is_empty() || executable.is_empty() {
             return None;
         }
-        let game = game(text(&self.namespace), text(&self.item_id), text(&self.artifact_id), text(&self.dir))?;
-        let exe = Some(Path::new(&game.dir).join(text(&self.launch_executable)));
-        Some(InstalledGame { exe, ..game })
+        let namespace = text(&self.namespace);
+        let item_id = text(&self.item_id);
+        let artifact_id = text(&self.artifact_id);
+        Some(InstalledGame {
+            id: format!("{namespace}:{item_id}:{artifact_id}"),
+            name: display_name(dir, artifact_id),
+            dir: dir.to_string(),
+            uri: launch_uri(namespace, item_id, artifact_id)?,
+            exe: Some(Path::new(dir).join(executable)),
+        })
     }
 }
 
@@ -131,16 +127,8 @@ pub fn parse_installations(contents: &str) -> Vec<InstalledGame> {
         if id.is_empty() || record.complete != Some(true) || !text(&record.parent_installation_id).is_empty() {
             continue;
         }
-        let replaces = match newest.get(&id) {
-            None => true,
-            Some((_, kept)) => match (record.written_at(), kept.written_at()) {
-                (Some(new), Some(old)) => new >= old,
-                (Some(_), None) => true,
-                (None, Some(_)) => false,
-                (None, None) => true,
-            },
-        };
-        if replaces {
+        // A valid timestamp beats None. On ties the later line wins.
+        if newest.get(&id).is_none_or(|(_, kept)| record.written_at() >= kept.written_at()) {
             newest.insert(id, (line, record));
         }
     }
@@ -163,7 +151,6 @@ pub fn discover(epic_data_dir: &Path) -> Vec<InstalledGame> {
     let contents = fs::read_to_string(path).unwrap_or_default();
     let mut games = parse_installations(&contents);
     games.retain(|game| Path::new(&game.dir).is_dir());
-    games.sort_by_key(|game| game.name.to_lowercase());
     games
 }
 
@@ -228,6 +215,15 @@ mod tests {
     }
 
     #[test]
+    fn valid_dates_beat_invalid_dates_and_undated_ties_use_the_last_line() {
+        let first = record("A", "", json!({ "dir": "First" }));
+        let last = record("A", "not a date", json!({ "dir": "Last" }));
+        let dated = record("A", "2026-12-09T13:00:00Z", json!({ "dir": "Dated" }));
+        assert_eq!(one(&[first.clone(), last.clone()]).name, "Last");
+        assert_eq!(one(&[first, dated, last]).name, "Dated");
+    }
+
+    #[test]
     fn equal_times_go_to_the_line_written_last() {
         let first = record("A", "2026-12-09T13:00:00Z", json!({ "dir": "D:\\Games\\First" }));
         let last = record("A", "2026-12-09T13:00:00Z", json!({ "dir": "D:\\Games\\Last" }));
@@ -237,7 +233,7 @@ mod tests {
     #[test]
     fn an_incomplete_record_never_makes_a_game_and_never_hides_a_complete_one() {
         let pending = record("A", "2026-12-09T13:00:00Z", json!({ "complete": false }));
-        assert!(parse_installations(&file(&[pending.clone()])).is_empty());
+        assert!(parse_installations(&file(std::slice::from_ref(&pending))).is_empty());
         let done = record("A", "2026-12-01T13:00:00Z", json!({ "dir": "D:\\Games\\Done" }));
         assert_eq!(one(&[done, pending]).name, "Done");
         let missing = record("B", "2026-12-09T13:00:00Z", json!({ "complete": null }));
