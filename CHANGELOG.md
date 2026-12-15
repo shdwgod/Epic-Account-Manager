@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0 (Release)
+
+- **One automatic check at startup** and manual checks in Settings with release dates, GitHub links and verified downloads for each edition ([#10](https://github.com/shdwgod/Epic-Account-Manager/issues/10)).
+- **Portable storage** beside the EXE, including profiles, settings, backups, downloads and WebView2 data. See the [migration guide](README.md#moving-from-a-zip-through-v235) before upgrading an older ZIP.
+- Profile edits now save together. The account list clears a hidden filter when fewer than six profiles remain.
+
 ## 2.3.5 (Release)
 
 ### Added
