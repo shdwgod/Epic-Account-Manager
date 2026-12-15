@@ -130,20 +130,23 @@ impl Menu {
             return title.to_string();
         }
         let room = TOOLTIP_UNITS.saturating_sub(title.encode_utf16().count() + 1);
+        if room == 0 {
+            return title.to_string();
+        }
+        if name.encode_utf16().count() <= room {
+            return format!("{title}\n{name}");
+        }
+        // Keep whole characters and reserve one UTF-16 unit for the ellipsis.
         let mut shown = String::new();
         let mut used = 0;
         for c in name.chars() {
             used += c.len_utf16();
-            if used > room {
-                // One unit is left for the ellipsis.
-                while shown.encode_utf16().count() + 1 > room {
-                    shown.pop();
-                }
-                shown.push('…');
-                return format!("{title}\n{shown}");
+            if used >= room {
+                break;
             }
             shown.push(c);
         }
+        shown.push('…');
         format!("{title}\n{shown}")
     }
 
@@ -283,6 +286,12 @@ mod tests {
             assert!(tooltip.starts_with("Epic Account Manager\n"));
             assert!(tooltip.ends_with('…'));
         }
+    }
+
+    #[test]
+    fn a_title_with_no_room_for_an_account_is_left_alone() {
+        let title = "x".repeat(TOOLTIP_UNITS - 1);
+        assert_eq!(menu().tooltip(&title), title);
     }
 
     #[test]
