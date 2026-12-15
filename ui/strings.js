@@ -1,37 +1,36 @@
 'use strict';
 
-/* i18n bootstrap. Locale catalogs live in ui/locales/, the runtime in ui/i18n.js. */
-const LOCALES = window.LOCALES || { en: {} };
+// The locale scripts populate window.LOCALES before this script runs.
+const I18N = (() => {
+  const catalogs = window.LOCALES || { en: {} };
+  const locales = Object.keys(catalogs);
+  const fallback = 'en';
+  let locale = fallback;
 
-const i18n = createI18n({
-  defaultLocale: 'en',
-  messages: LOCALES,
-});
+  function message(key) {
+    const parts = key.split('.');
+    const read = (code) => parts.reduce((node, part) => node?.[part], catalogs[code]);
+    const text = read(locale);
+    return typeof text === 'string' ? text : read(fallback);
+  }
 
-const { useTranslations, getAvailableLocales, getDefaultLocale, has: hasMessage } = i18n;
-
-let locale = getDefaultLocale();
-let translate = useTranslations(locale);
-
-const I18N = {
-  get locale() { return locale; },
-  get locales() { return getAvailableLocales(); },
-  getDefaultLocale,
-  /* True when the key exists in the active locale (used to pick between a
-     translated error code and the backend's English fallback message). */
-  has(key) { return hasMessage(locale, key) || hasMessage(getDefaultLocale(), key); },
-  languageName(code) {
-    const catalog = LOCALES[code] || {};
-    return catalog.lang?.[code] || code;
-  },
-  t(key, vars) { return translate(key, vars); },
-  setLocale(next) {
-    locale = getAvailableLocales().includes(next) ? next : getDefaultLocale();
-    translate = useTranslations(locale);
-    document.documentElement.lang = locale;
-    return locale;
-  },
-};
+  return {
+    get locale() { return locale; },
+    locales,
+    getDefaultLocale: () => fallback,
+    languageName: (code) => catalogs[code]?.lang?.[code] || code,
+    has: (key) => typeof message(key) === 'string',
+    t(key, vars = {}) {
+      const text = message(key);
+      if (typeof text !== 'string') return key;
+      return text.replace(/\{(\w+)\}/g, (token, name) => Object.hasOwn(vars, name) ? String(vars[name]) : token);
+    },
+    setLocale(next) {
+      locale = locales.includes(next) ? next : fallback;
+      document.documentElement.lang = locale;
+      return locale;
+    },
+  };
+})();
 
 window.I18N = I18N;
-window.i18n = i18n;

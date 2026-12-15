@@ -28,15 +28,12 @@ const ICONS = {
   swap: SVG('<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>'),
   pencil: SVG('<path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>'),
   trash: SVG('<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),
-  shield: SVG('<path d="M20 13c0 5-3.5 7.5-7.7 8.9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/>'),
   check: SVG('<path d="M20 6 9 17l-5-5"/>'),
   alert: SVG('<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>'),
   ban: SVG('<circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/>'),
   search: SVG('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'),
   refresh: SVG('<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>'),
   pin: SVG('<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>'),
-  grid: SVG('<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>'),
-  list: SVG('<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>'),
   chevron: SVG('<path d="m6 9 6 6 6-6"/>'),
   image: SVG('<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>'),
   folder: SVG('<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>'),
@@ -65,7 +62,6 @@ const prefs = (() => {
 /* ------------------------------------------------------------------- state */
 let state = { profiles: [], settings: {}, version: '' };
 let session = null; // { username, activeProfile, epicRunning } from the `status` command
-let query = '';
 let busy = false;
 let statusSeq = 0;
 let view = 'home'; // 'home' | 'settings'
@@ -93,27 +89,12 @@ function computeAutoHues() {
 }
 const hueOf = (p) => p.hue ?? autoHues.get(p.username || p.name) ?? HUES[hashOf(p.username || p.name || '') % HUES.length];
 
-const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/gi, 'l').toLowerCase();
-const stamp = (s) => { const n = s ? new Date(s.replace(' ', 'T')).getTime() : 0; return Number.isNaN(n) ? 0 : n; };
 const shortId = (u) => (u && u.length > 12 ? `${u.slice(0, 4)}…${u.slice(-4)}` : u || '');
 const activeProfile = () => state.profiles.find((p) => p.name === session?.activeProfile) || null;
 const launcherFound = () => !!state.settings.resolvedEpicPath;
 
-function ago(s) {
-  const ms = stamp(s);
-  if (!ms) return '';
-  const diff = (ms - Date.now()) / 1000;
-  const abs = Math.abs(diff);
-  if (abs < 60) return t('rel.now');
-  const rtf = new Intl.RelativeTimeFormat(I18N.locale, { numeric: 'auto' });
-  if (abs < 3600) return rtf.format(Math.round(diff / 60), 'minute');
-  if (abs < 86400) return rtf.format(Math.round(diff / 3600), 'hour');
-  if (abs < 86400 * 30) return rtf.format(Math.round(diff / 86400), 'day');
-  return new Date(ms).toLocaleDateString(I18N.locale, { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-function avatarEl(p, cls = '') {
-  const el = h('div', { class: `avatar ${cls}` }, p.avatar ? h('img', { src: p.avatar, alt: '' }) : (p.name.trim().charAt(0) || '?'));
+function avatarEl(p) {
+  const el = h('div', { class: 'avatar' }, p.avatar ? h('img', { src: p.avatar, alt: '' }) : (p.name.trim().charAt(0) || '?'));
   el.style.setProperty('--h', hueOf(p));
   return el;
 }
@@ -130,8 +111,7 @@ function setGlow(hue) {
 /* --------------------------------------------------------------------- api */
 async function rpc(promise) {
   try {
-    const res = await promise;
-    return res.ok ? { ok: true, data: res.data } : { ok: false, error: res.error };
+    return await promise;
   } catch (e) {
     return { ok: false, error: String(e?.message || e) };
   }
@@ -187,9 +167,9 @@ async function refreshGames() {
   if (view === 'settings') paintGames?.();
 }
 
-function syncTray() {
+function syncTray(ordered = profileList(state.profiles, prefs.sort, I18N.locale, '').ordered) {
   const menu = {
-    accounts: sortedProfiles().map((p) => ({
+    accounts: ordered.map((p) => ({
       name: p.name,
       checked: p.name === session?.activeProfile,
       enabled: !p.legacy,
@@ -314,14 +294,11 @@ function setBusy(on, title = '', sub = '', profile = null) {
   });
 }
 
-function toast(message, type = 'ok', action = null) {
+function toast(message, type = 'ok') {
   if (type === 'err') surface();
   const root = $('#toasts');
   const el = h('div', { class: `toast ${type}` }, icon(type === 'ok' ? 'check' : 'alert'), h('span', {}, message));
-  let gone = false;
   const dismiss = () => {
-    if (gone) return;
-    gone = true;
     el.style.pointerEvents = 'none';
     Motion.play(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(10px) scale(.96)' }], { duration: 240, easing: Motion.ease.inOut, fill: 'forwards' }).then(() => {
       const rest = [...root.children].filter((x) => x !== el);
@@ -330,13 +307,12 @@ function toast(message, type = 'ok', action = null) {
       Motion.flip(before, rest);
     });
   };
-  if (action) el.append(h('button', { type: 'button', onclick: () => { action.run(); dismiss(); } }, action.label));
   const others = [...root.children];
   const before = Motion.rects(others);
   root.append(el);
   Motion.flip(before, others);
   Motion.play(el, [{ opacity: 0, transform: 'translateY(20px) scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 480, easing: Motion.ease.spring });
-  setTimeout(dismiss, action ? 7000 : type === 'ok' ? 3200 : 5600);
+  setTimeout(dismiss, type === 'ok' ? 3200 : 5600);
 }
 
 /* ------------------------------------------------------------------ dialogs */
@@ -357,15 +333,12 @@ function openDialog({ title, hint, children = [], confirm, danger = false, hideC
     let done = false;
 
     const ctl = {
-      okBtn, form,
       error: (m) => {
         err.textContent = m || '';
         if (!m) return;
         Motion.play(err, [{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 260 });
         Motion.play(form, [0, -8, 7, -5, 3, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 380, easing: 'ease-in-out' });
       },
-      focus: () => (form.querySelector('input:not([type=checkbox]):not([readonly])') || okBtn).focus(),
-      setConfirm(text, isDanger) { okBtn.textContent = text; okBtn.classList.toggle('danger', !!isDanger); okBtn.classList.toggle('primary', !isDanger); },
       close,
     };
     function close(value) {
@@ -404,12 +377,12 @@ function openDialog({ title, hint, children = [], confirm, danger = false, hideC
     $('#dialogs').append(backdrop);
     Motion.stagger(form.children, { y: 10, step: 40, duration: 380, from: 90 });
     document.addEventListener('keydown', onKey, true);
-    ctl.focus();
+    (form.querySelector('input') || okBtn).focus();
   });
 }
 
-function textField(label, { value = '', placeholder = '', readonly = false } = {}) {
-  const input = h('input', { type: 'text', value, placeholder, autocomplete: 'off', spellcheck: 'false', readonly });
+function textField(label, { value = '', placeholder = '' } = {}) {
+  const input = h('input', { type: 'text', value, placeholder, autocomplete: 'off', spellcheck: 'false' });
   return { input, el: h('div', { class: 'field' }, h('label', {}, label), h('div', { class: 'input-wrap' }, input)) };
 }
 /* -------------------------------------------------------------------- menu */
@@ -459,9 +432,10 @@ function profileMenu(p, x, y, tile, origin) {
 }
 
 /* ---------------------------------------------------------------- rendering */
-const SEARCH_MIN = 6; // search only appears once the list is long enough to need it
-
-function syncSearch() { $('#searchWrap').classList.toggle('filled', !!query); }
+function clearSearch() {
+  $('#search').value = '';
+  renderGrid();
+}
 
 function renderStatic() {
   $('#btnSettings').replaceChildren(icon('gear'));
@@ -504,20 +478,6 @@ function renderSession() {
   if (changed) Motion.stagger(el.children, { y: 6, step: 40, duration: 320 });
 }
 
-function sortedProfiles() {
-  const by = {
-    name: (a, b) => a.name.localeCompare(b.name, I18N.locale, { sensitivity: 'base' }),
-    used: (a, b) => stamp(b.lastUsed) - stamp(a.lastUsed) || by.name(a, b),
-    saved: (a, b) => stamp(b.saved) - stamp(a.saved) || by.name(a, b),
-  };
-  return [...state.profiles].sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned)) || by[prefs.sort](a, b));
-}
-
-function visibleProfiles() {
-  const q = fold(query.trim());
-  return sortedProfiles().filter((p) => !q || fold(p.name).includes(q));
-}
-
 function renderTile(p, index, animate) {
   const active = p.name === session?.activeProfile;
   const tile = h('article', { class: `tile${active ? ' active' : ''}${animate ? ' enter' : ''}`, role: 'listitem', 'data-name': p.name, 'data-key': `p:${p.name}` });
@@ -529,7 +489,7 @@ function renderTile(p, index, animate) {
     : null;
   const meta = p.legacy
     ? h('span', { class: 'tile-meta warn', title: t('tile.legacy') }, icon('alert'), t('tile.legacyShort'))
-    : h('span', { class: 'tile-meta', title: p.saved || '' }, p.lastUsed ? t('tile.used', { when: ago(p.lastUsed) }) : t('tile.neverUsed'));
+    : h('span', { class: 'tile-meta', title: p.saved || '' }, p.lastUsed ? t('tile.used', { when: ago(p.lastUsed, I18N.locale, t('rel.now')) }) : t('tile.neverUsed'));
 
   const art = h('span', { class: 'tile-art' },
     p.avatar ? h('img', { src: p.avatar, alt: '' }) : h('span', { class: 'tile-initial' }, p.name.trim().charAt(0) || '?'),
@@ -592,7 +552,11 @@ function dropTile(old, rect) {
 
 function renderGrid() {
   const focused = document.activeElement?.closest?.('.tile')?.dataset.name;
-  const list = visibleProfiles();
+  const search = $('#search');
+  const { ordered, visible: list, searchable, query } = profileList(state.profiles, prefs.sort, I18N.locale, search.value);
+  $('#searchWrap').hidden = !searchable;
+  $('#searchWrap').classList.toggle('filled', !!query);
+  if (!searchable) search.value = '';
   if (!state.profiles.length) introPending = true; // the first account after none rises in like the first start
   const animate = introPending && list.length > 0;
   const tiles = list.map((p, i) => renderTile(p, i, animate));
@@ -612,7 +576,8 @@ function renderGrid() {
   }
   if (focused) grid.querySelector(`.tile[data-name="${CSS.escape(focused)}"] .tile-main`)?.focus();
   setGlow(null);
-  syncTray();
+  renderEmpty(list.length, query);
+  syncTray(ordered);
 }
 
 function renderSteps() {
@@ -631,14 +596,11 @@ function showAddHelp() {
 
 let shownEmpty = '';
 
-function renderEmpty() {
+function renderEmpty(visibleCount, query) {
   const total = state.profiles.length;
-  const noMatch = total > 0 && visibleProfiles().length === 0;
   const empty = $('#empty');
-  if (total < SEARCH_MIN && query) { query = ''; $('#search').value = ''; syncSearch(); } // search is hidden, so a stale filter must not linger
-  empty.hidden = !(total === 0 || noMatch);
-  $('#searchWrap').hidden = total < SEARCH_MIN;
-  $('#grid').hidden = total === 0 || noMatch;
+  empty.hidden = visibleCount > 0;
+  $('#grid').hidden = !empty.hidden;
   if (empty.hidden) { shownEmpty = ''; return; }
   if (total === 0) {
     empty.replaceChildren(
@@ -646,7 +608,7 @@ function renderEmpty() {
       h('button', { type: 'button', class: 'btn primary', onclick: () => doSave() }, icon('plus'), t('bar.save')));
   } else {
     empty.replaceChildren(h('h2', {}, t('empty.none', { q: query.trim() })),
-      h('button', { type: 'button', class: 'btn outline', onclick: () => { query = ''; $('#search').value = ''; syncSearch(); renderAll(); } }, t('empty.clear')));
+      h('button', { type: 'button', class: 'btn outline', onclick: clearSearch }, t('empty.clear')));
   }
   const mode = total === 0 ? 'none' : 'nomatch'; // typing a longer search does not replay it
   if (mode !== shownEmpty) { shownEmpty = mode; Motion.stagger(empty.children, { y: 16, step: 70, duration: 480, from: 60 }); }
@@ -656,7 +618,6 @@ function renderAll() {
   renderStatic();
   renderSession();
   renderGrid();
-  renderEmpty();
   renderLaunch();
 }
 
@@ -746,10 +707,9 @@ async function doPin(p) {
 }
 
 async function pickCropped() {
-  const res = await window.api.pickImage({ title: t('dialog.pickImage'), filter: t('dialog.imageFilter') });
-  if (!res.ok) { toast(errorText(res.error), 'err'); return null; }
-  if (!res.data) return null;
-  try { return await cropToAvatar(res.data); } catch { toast(t('edit.imageError'), 'err'); return null; }
+  const source = await call(window.api.pickImage({ title: t('dialog.pickImage'), filter: t('dialog.imageFilter') }));
+  if (!source) return null;
+  try { return await cropToAvatar(source); } catch { toast(t('edit.imageError'), 'err'); return null; }
 }
 function cropToAvatar(src) {
   return new Promise((resolve, reject) => {
@@ -955,8 +915,8 @@ function renderSettings() {
   const pathBox = h('div', { class: 'pathbox' });
   const help = h('p', {});
   const choose = h('button', { type: 'button', class: 'btn small', onclick: async () => {
-    const res = await window.api.browse({ title: t('dialog.pickLauncher'), filter: 'EpicGamesLauncher.exe' });
-    if (res.ok && res.data) { applyState(res.data); paintPath(); } else if (!res.ok) toast(errorText(res.error), 'err');
+    const data = await call(window.api.browse({ title: t('dialog.pickLauncher'), filter: 'EpicGamesLauncher.exe' }));
+    if (data) { applyState(data); paintPath(); }
   } }, icon('folder'), t('settings.choose'));
   const auto = h('button', { type: 'button', class: 'btn small ghost', onclick: async () => {
     const data = await call(window.api.settings({ epicPath: '' }));
@@ -975,20 +935,18 @@ function renderSettings() {
   }
   paintPath();
 
-  // -- Launch after switching: the whole row is the switch
-  const launchInput = h('input', { type: 'checkbox', role: 'switch' });
-  launchInput.checked = !!state.settings.launchAfterSwitch;
-  launchInput.addEventListener('change', async () => {
-    const data = await call(window.api.settings({ launchAfterSwitch: launchInput.checked }));
-    if (data) applyState(data); else launchInput.checked = !launchInput.checked;
-  });
-
-  const trayInput = h('input', { type: 'checkbox', role: 'switch' });
-  trayInput.checked = !!state.settings.closeToTray;
-  trayInput.addEventListener('change', async () => {
-    const data = await call(window.api.settings({ closeToTray: trayInput.checked }));
-    if (data) applyState(data); else trayInput.checked = !trayInput.checked;
-  });
+  function toggle(key, title, description) {
+    const input = h('input', { type: 'checkbox', role: 'switch' });
+    input.checked = !!state.settings[key];
+    input.addEventListener('change', async () => {
+      const data = await call(window.api.settings({ [key]: input.checked }));
+      if (data) applyState(data);
+      input.checked = !!state.settings[key];
+    });
+    return h('label', { class: 'setting' },
+      h('div', { class: 'setting-text' }, h('b', {}, title), h('p', {}, description)),
+      h('span', { class: 'switch' }, input, h('span', { class: 'slider' })));
+  }
 
   // -- Order of the accounts on the home screen
   const sortSelect = h('select', { 'aria-label': t('settings.order') }, ...['used', 'name', 'saved'].map((k) => h('option', { value: k }, t(`sort.${k}`))));
@@ -1005,15 +963,7 @@ function renderSettings() {
 
   // -- Games offered for quick launch; the one that starts is chosen in the tray menu
   const gamesGroup = h('div', { class: 'group' });
-  const confirmInput = h('input', { type: 'checkbox', role: 'switch' });
-  confirmInput.checked = !!state.settings.confirmGameClose;
-  confirmInput.addEventListener('change', async () => {
-    const data = await call(window.api.settings({ confirmGameClose: confirmInput.checked }));
-    if (data) applyState(data); else confirmInput.checked = !confirmInput.checked;
-  });
-  const confirmRow = h('label', { class: 'setting' },
-    h('div', { class: 'setting-text' }, h('b', {}, t('settings.confirmClose')), h('p', {}, t('settings.confirmCloseText'))),
-    h('span', { class: 'switch' }, confirmInput, h('span', { class: 'slider' })));
+  const confirmRow = toggle('confirmGameClose', t('settings.confirmClose'), t('settings.confirmCloseText'));
   const note = (text) => h('div', { class: 'setting' }, h('div', { class: 'setting-text' }, h('p', {}, text)));
   const helpRow = note(t('settings.gamesHelp'));
   const noneRow = note(t('settings.gamesNone'));
@@ -1031,12 +981,8 @@ function renderSettings() {
       h('button', { type: 'button', class: 'btn ghost back', onclick: closeSettings }, icon('chevronLeft'), t('settings.back')),
       h('h1', {}, t('settings.title'))),
     section(t('settings.general'),
-      h('label', { class: 'setting' },
-        h('div', { class: 'setting-text' }, h('b', {}, t('settings.launch')), h('p', {}, t('settings.launchText'))),
-        h('span', { class: 'switch' }, launchInput, h('span', { class: 'slider' }))),
-      h('label', { class: 'setting' },
-        h('div', { class: 'setting-text' }, h('b', {}, t('settings.tray')), h('p', {}, t('settings.trayText'))),
-        h('span', { class: 'switch' }, trayInput, h('span', { class: 'slider' }))),
+      toggle('launchAfterSwitch', t('settings.launch'), t('settings.launchText')),
+      toggle('closeToTray', t('settings.tray'), t('settings.trayText')),
       h('div', { class: 'setting' },
         h('div', { class: 'setting-text' }, h('b', {}, t('settings.order')), h('p', {}, t('settings.orderText'))),
         h('span', { class: 'select' }, sortSelect, chevron)),
@@ -1079,7 +1025,7 @@ document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey && e.key.toLowerCase() === 'f') || (e.key === '/' && !typing)) { e.preventDefault(); if (!$('#searchWrap').hidden) { $('#search').focus(); $('#search').select(); } }
   else if (e.ctrlKey && e.key.toLowerCase() === 'n') { e.preventDefault(); doSave(); }
   else if (e.ctrlKey && e.key === ',') { e.preventDefault(); openSettings(); }
-  else if (e.key === 'Escape' && e.target.id === 'search') { query = ''; e.target.value = ''; e.target.blur(); syncSearch(); renderAll(); }
+  else if (e.key === 'Escape' && e.target.id === 'search') { e.target.blur(); clearSearch(); }
   else if (e.key.startsWith('Arrow') && !typing && moveFocus(e.key)) e.preventDefault();
 });
 
@@ -1093,7 +1039,7 @@ async function init() {
   renderStatic();
   if (!window.api) { $('#main').replaceChildren(h('p', { class: 'hint' }, t('app.apiMissing'))); return; }
   $('#btnSettings').addEventListener('click', openSettings);
-  $('#search').addEventListener('input', (e) => { query = e.target.value; syncSearch(); renderGrid(); renderEmpty(); });
+  $('#search').addEventListener('input', renderGrid);
   renderSession();
   // The top bar comes down from above, then the title and the status capsule rise; the tiles follow (see renderTile).
   Motion.play($('.topbar'), [{ opacity: 0, transform: 'translateY(-14px)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay: 60, fill: 'backwards' });

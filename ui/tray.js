@@ -29,26 +29,12 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-/* Same wording rules as the home screen's "Used 5 minutes ago", worked out when the menu opens. */
-function ago(stamp, text) {
-  const ms = new Date(stamp.replace(' ', 'T')).getTime();
-  if (Number.isNaN(ms)) return '';
-  const diff = (ms - Date.now()) / 1000;
-  const abs = Math.abs(diff);
-  if (abs < 60) return text.now || '';
-  const rtf = new Intl.RelativeTimeFormat(model.locale, { numeric: 'auto' });
-  if (abs < 3600) return rtf.format(Math.round(diff / 60), 'minute');
-  if (abs < 86400) return rtf.format(Math.round(diff / 3600), 'hour');
-  if (abs < 86400 * 30) return rtf.format(Math.round(diff / 86400), 'day');
-  return new Date(ms).toLocaleDateString(model.locale, { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
 function detailOf(account, text) {
   if (!account.enabled) return { label: account.note || '', warn: true };
   if (account.note) return { label: account.note, warn: false };
   if (account.checked) return { label: text.active, warn: false };
   if (!account.lastUsed) return { label: text.never, warn: false };
-  const when = ago(account.lastUsed, text);
+  const when = ago(account.lastUsed, model.locale, text.now || '');
   return { label: when && text.used ? text.used.replace('{when}', when) : '', warn: false };
 }
 

@@ -372,14 +372,12 @@ label.setting:active .switch input:checked + .slider::after, .switch input:check
   background: var(--raised); border: 1px solid var(--line-2); box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
 }
 .toast > :first-child { animation: icon-pop .55s var(--bounce) .1s backwards; }
-.toast.ok > :first-child { color: var(--live); } .toast.warn > :first-child { color: var(--warn); }
+.toast.ok > :first-child { color: var(--live); }
 .toast.err > :first-child { color: var(--danger); animation-name: wobble; }
 .toast.ok > :first-child path { stroke-dasharray: 24; animation: draw .5s var(--ease-out) .18s backwards; }
 @keyframes icon-pop { from { opacity: 0; transform: scale(.3); } }
 @keyframes wobble { 0% { opacity: 0; transform: scale(.4) rotate(-24deg); } 45% { opacity: 1; transform: scale(1.15) rotate(10deg); } 75% { transform: rotate(-5deg); } }
 @keyframes draw { from { stroke-dashoffset: 24; } }
-.toast button { font-weight: 600; color: var(--accent); padding: 4px 8px; border-radius: 6px; }
-.toast button:hover { background: var(--hover); }
 
 @media (max-width: 860px) {
   .status { border-radius: 22px; }

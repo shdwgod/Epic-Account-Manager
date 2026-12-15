@@ -30,17 +30,11 @@ jobs:
           node-version: 22
       - name: Syntax check
         run: |
-          node --check ui/i18n.js
-          node --check ui/locales/en.js
-          node --check ui/locales/es.js
-          node --check ui/locales/pl.js
-          node --check ui/strings.js
-          node --check ui/segments.js
-          node --check ui/motion.js
-          node --check ui/renderer.js
-          node --check ui-dev/mock-api.js
-          node --check ui-dev/serve.mjs
-          node --check ui-dev/check-locales.mjs
+          for script in ui/*.js ui/locales/*.js ui-dev/*.js ui-dev/*.mjs; do
+            node --check "$script"
+          done
+      - name: UI tests
+        run: node --test ui-dev/*.test.mjs
       - name: Language catalogs
         # Same keys and placeholders in every language, and a text for every error code the Rust core sends.
         run: node ui-dev/check-locales.mjs
