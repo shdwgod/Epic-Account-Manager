@@ -16,7 +16,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  APP_NAME: Epic Account Manager
 
 jobs:
   ui:
@@ -51,8 +50,14 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Install Inno Setup
-        run: choco install innosetup --no-progress -y
+      - name: Get the pinned Inno Setup compiler
+        shell: pwsh
+        run: |
+          Invoke-WebRequest 'https://api.nuget.org/v3-flatcontainer/tools.innosetup/6.7.3/tools.innosetup.6.7.3.nupkg' -OutFile inno.zip
+          if ((Get-FileHash inno.zip -Algorithm SHA256).Hash -ne 'F780898E402FF80612CC8D9FCB8C6E02932BD1CB4C900FFDAA31F9341CFB49F4') {
+            throw 'Unexpected Inno Setup package checksum.'
+          }
+          Expand-Archive -LiteralPath inno.zip -DestinationPath inno
 
       - name: Read version from Cargo.toml
         shell: pwsh
@@ -70,48 +75,19 @@ jobs:
             throw "Tag '$env:GITHUB_REF_NAME' does not match Cargo.toml version '$env:VERSION'. Bump the version or retag."
           }
 
-      - name: Test
-        run: cargo test --release --locked
-
-      - name: Build
-        run: cargo build --release --locked
-
-      - name: Package application and installer
+      - name: Test installed and portable builds
         shell: pwsh
         run: |
-          $exe = "target/release/epic-account-manager.exe"
-          if (-not (Test-Path $exe)) { throw "Build output is missing." }
-          $size = (Get-Item $exe).Length
-          Write-Host "Built $exe ($size bytes)"
-          if ($size -lt 256KB) { throw "Build output is suspiciously small ($size bytes)." }
+          cargo test --release --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --release --locked --features portable
 
-          New-Item -ItemType Directory -Path dist | Out-Null
-          $final = "dist/$env:APP_NAME.exe"
-          Copy-Item $exe $final
+      - name: Build and package both variants
+        shell: pwsh
+        run: ./package.ps1 -Iscc ./inno/tools/ISCC.exe
 
-          $webView2 = "dist/MicrosoftEdgeWebView2Setup.exe"
-          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile $webView2
-          $signature = Get-AuthenticodeSignature $webView2
-          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "Microsoft") {
-            throw "The downloaded WebView2 bootstrapper does not have a valid Microsoft signature."
-          }
-
-          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler was not found." }
-          & $iscc "/DMyAppVersion=$env:VERSION" "installer.iss"
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE." }
-
-          $zip = "dist/Portable_Epic-Account-Manager.zip"
-          Compress-Archive -Path $final -DestinationPath $zip
-
-          $installer = "dist/Epic-Account-Manager_Setup.exe"
-          if (-not (Test-Path $installer)) { throw "Installer output is missing." }
-
-          $lines = foreach ($file in @($final, $zip, $installer)) {
-            "$((Get-FileHash $file -Algorithm SHA256).Hash.ToLower())  $(Split-Path $file -Leaf)"
-          }
-          $lines | Out-File -FilePath dist/SHA256SUMS.txt -Encoding ascii
-          Get-Content dist/SHA256SUMS.txt
+      - name: Validate updater against the actual artifacts
+        run: cargo test --release --locked --lib updates::tests::packaged_release_is_accepted -- --ignored --exact
 
       - name: Upload installer
         uses: actions/upload-artifact@v7
