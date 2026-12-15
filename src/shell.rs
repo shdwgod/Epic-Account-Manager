@@ -32,7 +32,7 @@ use wry::{NewWindowResponse, PageLoadEvent, WebContext, WebView, WebViewBuilder,
 
 const TITLE: &str = "Epic Account Manager";
 pub(crate) const HOST: &str = "app.localhost";
-pub(crate) const ORIGIN: &str = "http://app.localhost";
+const ORIGIN: &str = "http://app.localhost";
 const SINGLE_INSTANCE_MUTEX: &str = "Local\\EpicAccountManager.SingleInstance";
 
 /// Everything the UI is made of; embedded in the exe and served from `http://app.localhost/`.
@@ -268,7 +268,23 @@ impl HasDisplayHandle for Parent {
     }
 }
 
-pub(crate) fn serve(req: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
+pub(crate) fn app_webview<'a>(context: &'a mut WebContext, path: &str) -> WebViewBuilder<'a> {
+    let page = format!("{ORIGIN}{path}");
+    WebViewBuilder::new_with_web_context(context)
+        // Override wry defaults so WebView2 retains its SmartScreen protection.
+        .with_additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI")
+        .with_custom_protocol("app".into(), |_id, req| serve(req))
+        .with_url(&page)
+        .with_navigation_handler(move |url| url == page)
+        .with_new_window_req_handler(|_url, _features| NewWindowResponse::Deny)
+        .with_drag_drop_handler(|_event| true)
+        .with_devtools(false)
+        .with_browser_accelerator_keys(false)
+        .with_default_context_menus(false)
+        .with_theme(wry::Theme::Dark)
+}
+
+fn serve(req: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     let path = req.uri().path();
     let Some(&(_, mime, body)) = ASSETS.iter().find(|(p, _, _)| *p == path) else {
         return Response::builder()
@@ -392,24 +408,15 @@ fn try_run() -> Result<(), String> {
     let ipc_proxy = proxy.clone();
     let load_proxy = proxy.clone();
 
-    let webview = WebViewBuilder::new_with_web_context(&mut context)
+    let webview = app_webview(&mut context, "/")
         .with_background_color((14, 14, 16, 255))
         .with_initialization_script(BRIDGE_JS)
-        .with_custom_protocol("app".into(), |_id, req| serve(req))
-        .with_url(format!("{ORIGIN}/"))
         .with_ipc_handler(move |req| handle_ipc(req, &ipc_app, &ipc_proxy, hwnd))
-        .with_navigation_handler(|url| url.starts_with(ORIGIN))
-        .with_new_window_req_handler(|_url, _features| NewWindowResponse::Deny)
-        .with_drag_drop_handler(|_event| true) // swallow file drops instead of navigating to them
         .with_on_page_load_handler(move |event, _url| {
             if matches!(event, PageLoadEvent::Finished) {
                 let _ = load_proxy.send_event(UserEvent::Loaded);
             }
         })
-        .with_devtools(false)
-        .with_browser_accelerator_keys(false)
-        .with_default_context_menus(false)
-        .with_theme(wry::Theme::Dark)
         .build(&window)
         .map_err(|e| {
             format!(

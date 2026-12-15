@@ -2,7 +2,7 @@
 //! brings it up next to the icon, and it closes when the focus goes elsewhere. A native menu cannot
 //! be styled to match the app, which is why this is a page of its own.
 
-use crate::shell::{recheck_foreground_in, serve, ForegroundWatch, HOST, ORIGIN};
+use crate::shell::{app_webview, recheck_foreground_in, ForegroundWatch, HOST};
 use eam::tray::{self, Rect};
 use eam::win_ffi;
 use serde_json::Value;
@@ -12,7 +12,7 @@ use tao::event_loop::EventLoopWindowTarget;
 use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
 use tao::window::{Window, WindowBuilder, WindowId};
 use wry::http::Request;
-use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
+use wry::{WebContext, WebView};
 
 /// `--w` in `ui/tray.css`. The window is the panel; the shadow and rounded corners come from Windows.
 const WIDTH: f64 = 280.0;
@@ -81,23 +81,14 @@ impl Popup {
 
         win_ffi::round_corners(window.hwnd());
 
-        let webview = WebViewBuilder::new_with_web_context(context)
+        let webview = app_webview(context, "/tray.html")
             // The panel colour, so nothing white shows before the page has painted.
             .with_background_color((19, 19, 22, 255))
-            .with_custom_protocol("app".into(), |_id, req| serve(req))
-            .with_url(format!("{ORIGIN}/tray.html"))
             .with_ipc_handler(move |req| {
                 if let Some(msg) = message(req) {
                     notify(msg);
                 }
             })
-            .with_navigation_handler(|url| url.starts_with(ORIGIN))
-            .with_new_window_req_handler(|_url, _features| NewWindowResponse::Deny)
-            .with_drag_drop_handler(|_event| true)
-            .with_devtools(false)
-            .with_browser_accelerator_keys(false)
-            .with_default_context_menus(false)
-            .with_theme(wry::Theme::Dark)
             .build(&window)
             .map_err(|e| e.to_string())?;
 
