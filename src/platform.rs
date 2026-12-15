@@ -43,7 +43,7 @@ pub trait Platform: Protector + Send + Sync {
     /// Auto-detect `EpicGamesLauncher.exe` in the usual install locations.
     fn find_epic_exe(&self) -> Option<PathBuf>;
 
-    /// `%LOCALAPPDATA%\EpicAccountManager`
+    /// App-owned data root, beside the executable for portable builds.
     fn data_dir(&self) -> PathBuf;
     /// Where older versions kept their data (`%USERPROFILE%\EpicAccountManager`); it is
     /// copied into `data_dir` once, the first time the new location is empty.

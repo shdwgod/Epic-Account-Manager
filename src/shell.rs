@@ -378,7 +378,11 @@ fn try_run() -> Result<(), String> {
         return Ok(());
     }
 
-    let app = Arc::new(App::new(Arc::new(WinPlatform)));
+    let platform = WinPlatform::new().map_err(|e| {
+        format!("Cannot use the portable Data folder. Extract the application to a writable folder and try again.\n{e}")
+    })?;
+    let webview_dir = platform.webview_dir();
+    let app = Arc::new(App::new(Arc::new(platform)));
 
     let mut builder = EventLoopBuilder::<UserEvent>::with_user_event();
     let event_loop = builder.build();
@@ -396,12 +400,6 @@ fn try_run() -> Result<(), String> {
         .map_err(|e| format!("Could not create the window: {e}"))?;
     let hwnd = window.hwnd();
 
-    // Keep WebView2's cache out of the folder next to the exe (portable-friendly).
-    let webview_dir = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("EpicAccountManager")
-        .join("WebView2");
     let mut context = WebContext::new(Some(webview_dir));
 
     let ipc_app = Arc::clone(&app);

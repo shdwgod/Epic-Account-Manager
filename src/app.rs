@@ -211,6 +211,7 @@ impl App {
             .collect();
         json!({
             "version": env!("CARGO_PKG_VERSION"),
+            "portable": cfg!(feature = "portable"),
             "profiles": profiles,
             "settings": {
                 "launchAfterSwitch": db.settings.launch_after_switch,

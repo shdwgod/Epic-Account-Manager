@@ -16,7 +16,37 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const DETACHED_PROCESS: u32 = 0x0000_0008;
 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 
-pub struct WinPlatform;
+pub struct WinPlatform {
+    data: PathBuf,
+    legacy: Option<PathBuf>,
+}
+
+impl WinPlatform {
+    pub fn new() -> std::io::Result<Self> {
+        if cfg!(feature = "portable") {
+            Self::portable(&std::env::current_exe()?)
+        } else {
+            Ok(Self {
+                data: local_app_data().join("EpicAccountManager"),
+                legacy: Some(home_dir().join("EpicAccountManager")),
+            })
+        }
+    }
+
+    pub(crate) fn portable(exe: &Path) -> std::io::Result<Self> {
+        let folder = exe.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+        let data = folder.join("Data");
+        // Never fall back to another copy's profiles or WebView storage.
+        std::fs::create_dir_all(data.join("WebView2"))?;
+        tempfile::tempfile_in(&data)?;
+        tempfile::tempfile_in(data.join("WebView2"))?;
+        Ok(Self { data, legacy: None })
+    }
+
+    pub fn webview_dir(&self) -> PathBuf {
+        self.data.join("WebView2")
+    }
+}
 
 fn env_path(key: &str) -> Option<PathBuf> {
     std::env::var_os(key).filter(|v| !v.is_empty()).map(PathBuf::from)
@@ -129,11 +159,11 @@ impl Platform for WinPlatform {
     }
 
     fn data_dir(&self) -> PathBuf {
-        local_app_data().join("EpicAccountManager")
+        self.data.clone()
     }
 
     fn legacy_data_dir(&self) -> Option<PathBuf> {
-        Some(home_dir().join("EpicAccountManager"))
+        self.legacy.clone()
     }
 
     fn epic_data_dir(&self) -> PathBuf {
@@ -154,5 +184,60 @@ impl Platform for WinPlatform {
             .spawn()
             .map(|_| ())
             .map_err(|e| Error::unexpected(format!("could not open the folder: {e}")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::App;
+    use serde_json::json;
+    use std::{fs, sync::Arc};
+
+    #[test]
+    fn portable_data_moves_with_the_executable_and_survives_replacement() {
+        let root = tempfile::tempdir().unwrap();
+        let original = root.path().join("Original folder");
+        let moved = root.path().join("Przeniesiony folder");
+        let name = "Epic Account Manager.exe";
+        fs::create_dir(&original).unwrap();
+        fs::write(original.join(name), "old").unwrap();
+        let platform = WinPlatform::portable(&original.join(name)).unwrap();
+        assert_eq!(platform.data_dir(), original.join("Data"));
+        assert_eq!(platform.legacy_data_dir(), None);
+        fs::write(platform.webview_dir().join("mock"), "preferences").unwrap();
+        fs::create_dir(platform.data_dir().join("backup")).unwrap();
+        fs::write(platform.data_dir().join("backup/mock"), "backup").unwrap();
+        fs::write(platform.data_dir().join("accounts.json"), r#"{"accounts":{"Sample":{"v":4,"username":"demo","token_encrypted":"fake"}}}"#).unwrap();
+        let app = App::new(Arc::new(platform));
+        assert_eq!(app.call("settings", &json!({"closeToTray":true}))["ok"], true);
+        drop(app);
+        fs::write(original.join(name), "new").unwrap();
+        fs::rename(&original, &moved).unwrap();
+        let platform = WinPlatform::portable(&moved.join(name)).unwrap();
+        assert_eq!(fs::read_to_string(platform.webview_dir().join("mock")).unwrap(), "preferences");
+        assert_eq!(fs::read_to_string(platform.data_dir().join("backup/mock")).unwrap(), "backup");
+        let app = App::new(Arc::new(platform));
+        let state = app.call("state", &json!({}));
+        assert_eq!(state["data"]["profiles"][0]["name"], "Sample");
+        assert_eq!(state["data"]["settings"]["closeToTray"], true);
+        assert!(!original.exists());
+    }
+
+    #[test]
+    fn portable_does_not_fall_back_when_data_is_blocked() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("Data"), "keep").unwrap();
+        assert!(WinPlatform::portable(&root.path().join("App.exe")).is_err());
+        assert_eq!(fs::read_to_string(root.path().join("Data")).unwrap(), "keep");
+    }
+
+    #[test]
+    #[cfg(not(feature = "portable"))]
+    fn installed_paths_stay_compatible() {
+        let platform = WinPlatform::new().unwrap();
+        assert_eq!(platform.data_dir(), local_app_data().join("EpicAccountManager"));
+        assert_eq!(platform.webview_dir(), platform.data_dir().join("WebView2"));
+        assert_eq!(platform.legacy_data_dir(), Some(home_dir().join("EpicAccountManager")));
     }
 }

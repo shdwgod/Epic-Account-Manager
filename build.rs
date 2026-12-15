@@ -10,7 +10,12 @@ fn main() {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("icon.ico");
         res.set("ProductName", "Epic Account Manager");
-        res.set("FileDescription", "Epic Account Manager");
+        let description = if std::env::var_os("CARGO_FEATURE_PORTABLE").is_some() {
+            "Epic Account Manager Portable"
+        } else {
+            "Epic Account Manager"
+        };
+        res.set("FileDescription", description);
         res.set("InternalName", "Epic Account Manager");
         res.set("OriginalFilename", "Epic Account Manager.exe");
         res.compile().expect("failed to embed Windows resources");
