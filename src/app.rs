@@ -124,16 +124,11 @@ impl App {
                 let _g = self.lock()?;
                 self.switch(arg)
             }
-            "rename" | "remove" | "settings" | "setAvatar" | "setMeta" => {
-                let _g = self.wait_lock();
-                match cmd {
-                    "rename" => self.rename(arg),
-                    "remove" => self.remove(arg),
-                    "settings" => self.settings(arg),
-                    "setAvatar" => self.set_avatar(arg),
-                    _ => self.set_meta(arg),
-                }
-            }
+            "rename" => self.edit_profile(arg_str(arg, "oldName"), Some(arg_str(arg, "newName")), &Value::Null),
+            "setAvatar" => self.edit_profile(arg_str(arg, "name"), None, &json!({ "avatar": arg["avatar"] })),
+            "setMeta" => self.edit_profile(arg_str(arg, "name"), arg.get("newName").and_then(Value::as_str), arg),
+            "remove" => self.remove(arg),
+            "settings" => self.settings(arg),
             "launch" => {
                 self.start_epic(&self.store.load()?)?;
                 Ok(json!(true))
@@ -497,32 +492,8 @@ impl App {
         Ok(())
     }
 
-    fn rename(&self, arg: &Value) -> Result<Value> {
-        let old = arg_str(arg, "oldName");
-        let new = arg_str(arg, "newName").trim().to_string();
-        let mut db = self.store.load()?;
-        if new.is_empty() {
-            return Err(Error::app("name_required", "Enter a name."));
-        }
-        if !db.accounts.contains_key(old) {
-            return Err(Error::app("profile_not_found", "Profile does not exist."));
-        }
-        if new != old && db.accounts.contains_key(&new) {
-            return Err(Error::app("name_taken", "A profile with this name already exists."));
-        }
-        if new != old {
-            if let Some(profile) = db.accounts.remove(old) {
-                db.accounts.insert(new.clone(), profile);
-            }
-            if db.settings.active_profile.as_deref() == Some(old) {
-                db.settings.active_profile = Some(new);
-            }
-            self.store.save(&db)?;
-        }
-        Ok(self.public_state(&db))
-    }
-
     fn remove(&self, arg: &Value) -> Result<Value> {
+        let _guard = self.wait_lock();
         let name = arg_str(arg, "name");
         let mut db = self.store.load()?;
         if db.accounts.remove(name).is_none() {
@@ -536,6 +507,7 @@ impl App {
     }
 
     fn settings(&self, patch: &Value) -> Result<Value> {
+        let _guard = self.wait_lock();
         let mut db = self.store.load()?;
         if let Some(b) = patch.get("launchAfterSwitch").and_then(Value::as_bool) {
             db.settings.launch_after_switch = b;
@@ -552,8 +524,11 @@ impl App {
         if let Some(list) = patch.get("quickGames").and_then(Value::as_array) {
             let mut ids: Vec<String> = Vec::new();
             for id in list.iter().filter_map(Value::as_str).filter(|id| !id.is_empty()) {
-                if !ids.iter().any(|known| known == id) && ids.len() < MAX_QUICK_GAMES {
+                if !ids.iter().any(|known| known == id) {
                     ids.push(id.to_string());
+                    if ids.len() == MAX_QUICK_GAMES {
+                        break;
+                    }
                 }
             }
             db.settings.quick_games = ids;
@@ -571,24 +546,32 @@ impl App {
         Ok(self.public_state(&db))
     }
 
-    fn set_avatar(&self, arg: &Value) -> Result<Value> {
-        let name = arg_str(arg, "name");
+    /// Validate the whole edit before writing the file, even when the profile also changes name.
+    fn edit_profile(&self, name: &str, rename: Option<&str>, arg: &Value) -> Result<Value> {
+        let _guard = self.wait_lock();
         let mut db = self.store.load()?;
-        let entry = db.accounts.get_mut(name).ok_or_else(|| Error::app("profile_not_found", "Profile does not exist."))?;
+        let new = rename.map(str::trim).unwrap_or(name);
+        if new.is_empty() && rename.is_some() {
+            return Err(Error::app("name_required", "Enter a name."));
+        }
+        let missing = || Error::app("profile_not_found", "Profile does not exist.");
+        if name != new {
+            let profile = db.accounts.remove(name).ok_or_else(missing)?;
+            if db.accounts.contains_key(new) {
+                return Err(Error::app("name_taken", "A profile with this name already exists."));
+            }
+            db.accounts.insert(new.to_string(), profile);
+            if db.settings.active_profile.as_deref() == Some(name) {
+                db.settings.active_profile = Some(new.to_string());
+            }
+        }
+        let entry = db.accounts.get_mut(new).ok_or_else(missing)?;
         match arg.get("avatar") {
-            None | Some(Value::Null) => entry.avatar = None,
+            None => {}
+            Some(Value::Null) => entry.avatar = None,
             Some(Value::String(s)) if valid_avatar(s) => entry.avatar = Some(s.clone()),
             _ => return Err(Error::app("image_invalid", "Invalid image.")),
         }
-        self.store.save(&db)?;
-        Ok(self.public_state(&db))
-    }
-
-    /// Pin / colour of a profile. Both fields are optional; `"hue": null` goes back to the automatic colour.
-    fn set_meta(&self, arg: &Value) -> Result<Value> {
-        let name = arg_str(arg, "name");
-        let mut db = self.store.load()?;
-        let entry = db.accounts.get_mut(name).ok_or_else(|| Error::app("profile_not_found", "Profile does not exist."))?;
         if let Some(pinned) = arg.get("pinned").and_then(Value::as_bool) {
             entry.pinned = pinned;
         }
@@ -604,7 +587,9 @@ impl App {
             let note: String = value.chars().filter(|c| !c.is_control()).take(80).collect();
             entry.note = note.trim().to_string();
         }
-        self.store.save(&db)?;
+        if name != new || !arg.is_null() {
+            self.store.save(&db)?;
+        }
         Ok(self.public_state(&db))
     }
 

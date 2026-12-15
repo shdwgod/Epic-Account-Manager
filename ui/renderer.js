@@ -774,9 +774,8 @@ async function doEdit(p) {
   if (busy || openDialogCtl) return;
   let pic = p.avatar || null;
   let hue = p.hue ?? null;
-  let note = p.note || '';
   const name = textField(t('save.name'), { value: p.name });
-  const noteField = textField(t('edit.note'), { value: note, placeholder: t('edit.notePlaceholder') });
+  const noteField = textField(t('edit.note'), { value: p.note || '', placeholder: t('edit.notePlaceholder') });
   noteField.input.maxLength = 80;
   const preview = h('div');
   const draw = () => preview.replaceChildren(avatarEl({ name: name.input.value || p.name, username: p.username, avatar: pic, hue }));
@@ -807,20 +806,20 @@ async function doEdit(p) {
     ],
     onSubmit: async (ctl) => {
       const nm = name.input.value.trim();
-      note = noteField.input.value.trim();
+      const note = noteField.input.value.trim();
       if (!nm) { ctl.error(t('name.enter')); return false; }
       if (nm !== p.name && state.profiles.some((q) => q.name === nm)) { ctl.error(t('name.taken')); return false; }
-      let cur = p.name;
-      const steps = [];
-      if (nm !== p.name) steps.push(() => window.api.rename(p.name, nm).then((r) => { if (r.ok) cur = nm; return r; }));
-      if (pic !== (p.avatar || null)) steps.push(() => window.api.setAvatar(cur, pic));
-      if (hue !== (p.hue ?? null) || note !== (p.note || '')) steps.push(() => window.api.setMeta(cur, { hue, note }));
-      for (const step of steps) {
-        const res = await rpc(step());
-        if (!res.ok) { ctl.error(errorText(res.error)); return false; }
-        applyState(res.data);
-      }
-      if (steps.length) toast(t('edit.done'));
+      const changes = {};
+      if (nm !== p.name) changes.newName = nm;
+      if (pic !== (p.avatar || null)) changes.avatar = pic;
+      if (hue !== (p.hue ?? null)) changes.hue = hue;
+      if (note !== (p.note || '')) changes.note = note;
+      if (!Object.keys(changes).length) return true;
+      const res = await rpc(window.api.setMeta(p.name, changes));
+      if (!res.ok) { ctl.error(errorText(res.error)); return false; }
+      applyState(res.data);
+      if (changes.newName) refreshStatus();
+      toast(t('edit.done'));
       return true;
     },
   });

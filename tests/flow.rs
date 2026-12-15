@@ -230,15 +230,14 @@ impl Platform for Fake {
         // Like taskkill: with `/T` everything below the process goes too, without it only the process.
         let mut others = self.others.lock().unwrap();
         let mut gone = HashSet::from([pid]);
-        while tree {
-            let before = gone.len();
-            for p in others.iter() {
-                if gone.contains(&p.parent) {
-                    gone.insert(p.pid);
+        if tree {
+            let mut pending = vec![pid];
+            while let Some(parent) = pending.pop() {
+                for child in others.iter().filter(|p| p.parent == parent) {
+                    if gone.insert(child.pid) {
+                        pending.push(child.pid);
+                    }
                 }
-            }
-            if gone.len() == before {
-                break;
             }
         }
         others.retain(|p| !gone.contains(&p.pid));
@@ -710,6 +709,30 @@ fn rename_remove_and_active_profile_tracking() {
     let status = ok(app.call("status", &json!({})));
     assert_eq!(status["username"], json!("bob@x"));
     assert_eq!(status["activeProfile"], Value::Null);
+}
+
+#[test]
+fn profile_edits_are_saved_together_or_not_at_all() {
+    let (_d, fake, app) = setup();
+    fake.sign_in("alice@x", Some("Alice"), "a1a1", "A");
+    ok(save(&app));
+    let before = ok(app.call("state", &json!({})));
+    let mut edit = json!({
+        "name": "Alice", "newName": " Main ", "avatar": "data:image/png;base64,AAAA",
+        "note": "  Ranked  ", "hue": 360
+    });
+    assert_eq!(err_kind(app.call("setMeta", &edit)).0, "color_invalid");
+    assert_eq!(ok(app.call("state", &json!({}))), before);
+
+    edit["hue"] = json!(0);
+    ok(app.call("setMeta", &edit));
+    let after = ok(app.call("state", &json!({})));
+    assert_eq!(names(&after), ["Main"]);
+    let main = profile(&after, "Main");
+    assert_eq!(main["avatar"], edit["avatar"]);
+    assert_eq!(main["note"], "Ranked");
+    assert_eq!(main["hue"], 0);
+    assert_eq!(ok(app.call("status", &json!({})))["activeProfile"], "Main");
 }
 
 #[test]
@@ -1386,7 +1409,7 @@ fn a_game_that_cannot_be_started_is_a_warning_and_the_switch_still_counts() {
     assert_eq!(st["warnings"][0]["code"], json!("game_launch_failed"));
     assert_eq!(st["warnings"][0]["error"]["code"], json!("game_launcher_unregistered"));
     assert_eq!(*fake.starts.lock().unwrap(), 1, "the Launcher is opened instead");
-    assert_eq!(profile(&st, "Alice")["lastUsed"].is_string(), true);
+    assert!(profile(&st, "Alice")["lastUsed"].is_string());
 }
 
 #[test]

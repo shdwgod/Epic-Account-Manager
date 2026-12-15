@@ -56,7 +56,14 @@
     launch: () => { running = true; return ok(true); },
     pickImage: () => ok(null),
     setAvatar: (name, avatar) => { find(name).avatar = avatar; return ok(snap()); },
-    setMeta: (name, meta) => { Object.assign(find(name), meta); return ok(snap()); },
+    setMeta: (name, { newName = name, ...meta }) => {
+      const profile = find(name);
+      if (!profile) return fail('Profile does not exist.');
+      if (newName !== name && find(newName)) return fail('A profile with this name already exists.');
+      Object.assign(profile, meta, { name: newName });
+      if (active === name) active = newName;
+      return ok(snap());
+    },
     openDataFolder: () => ok(true),
     tray: (menu) => { window.__trayMenu = menu; return ok(null); },
     showWindow: () => { window.__windowShown = (window.__windowShown || 0) + 1; return ok(null); },
