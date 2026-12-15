@@ -43,7 +43,7 @@ pub fn hex(data: &[u8]) -> String {
 
 pub fn unhex(s: &str) -> Result<Vec<u8>> {
     let bytes = s.as_bytes();
-    if bytes.len() % 2 != 0 {
+    if !bytes.len().is_multiple_of(2) {
         return Err(Error::app("profile_corrupted", "Corrupted profile."));
     }
     let nib = |c: u8| -> Result<u8> {

@@ -253,13 +253,14 @@ unsafe fn icon_pixels(icon: HICON) -> Option<Icon> {
         let (width, height) = (bitmap.bmWidth, bitmap.bmHeight);
         bitmap_pixels(parts.hbmColor, width, height).map(|mut rgba| {
             // Icons without an alpha channel keep their transparency in the mask (white = see-through).
-            if rgba.chunks_exact(4).all(|pixel| pixel[3] == 0) {
+            let (pixels, _) = rgba.as_chunks_mut::<4>();
+            if pixels.iter().all(|pixel| pixel[3] == 0) {
                 let mask = bitmap_pixels(parts.hbmMask, width, height);
-                for (at, pixel) in rgba.chunks_exact_mut(4).enumerate() {
+                for (at, pixel) in pixels.iter_mut().enumerate() {
                     pixel[3] = if mask.as_ref().is_some_and(|mask| mask[at * 4] != 0) { 0 } else { 255 };
                 }
             }
-            rgba.chunks_exact_mut(4).for_each(|pixel| pixel.swap(0, 2));
+            pixels.iter_mut().for_each(|pixel| pixel.swap(0, 2));
             Icon { width: width as u32, height: height as u32, rgba }
         })
     } else {
