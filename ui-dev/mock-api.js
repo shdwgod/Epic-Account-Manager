@@ -20,7 +20,7 @@
     { id: 'ns:rl:RocketLeague', name: 'Rocket League' },
     { id: 'ns:ff:Fall Guys', name: 'Fall Guys' },
   ];
-  const snap = () => ({ version: '2.1.0-dev', profiles: structuredClone(profiles), settings: { ...settings } });
+  const snap = () => ({ version: '2.4.0', portable: q.has('portable'), profiles: structuredClone(profiles), settings: { ...settings } });
   const ok = (data) => new Promise((r) => setTimeout(() => r({ ok: true, data }), 150));
   const fail = (error) => new Promise((r) => setTimeout(() => r({ ok: false, error }), 150));
   const find = (n) => profiles.find((p) => p.name === n);
@@ -33,6 +33,15 @@
   };
   window.api = {
     state: () => ok(snap()),
+    checkUpdate: () => q.has('offline') ? fail({ code: 'update_network' }) : ok({
+      version: q.has('update') ? '2.4.1' : '2.4.0', newer: q.has('update'),
+      publishedAt: '2026-12-10T10:00:00Z', page: 'https://github.com/shdwgod/Epic-Account-Manager/releases',
+      asset: q.has('portable') ? 'Portable_Epic-Account-Manager.zip' : 'Epic-Account-Manager_Setup.exe',
+      sha256: 'a'.repeat(64),
+    }),
+    downloadUpdate: () => q.has('corrupt') ? fail({ code: 'update_unverified' }) : ok(true),
+    openRelease: () => ok(true),
+    openUpdateFolder: () => ok(true),
     status: () => { const username = q.has('signedout') ? null : q.has('unsaved') ? 'ffffffffffff00000000' : (find(active)?.username ?? null); return ok({ username, displayName: username ? (q.has('unsaved') ? 'shdwlol' : active) : null, activeProfile: active, epicRunning: running }); },
     save: (name, game) => {
       const asked = askGame(game);

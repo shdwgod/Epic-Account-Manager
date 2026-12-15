@@ -105,6 +105,28 @@ window.LOCALES.es = {
     "on": "«{name}» fijada",
     "off": "«{name}» sin fijar"
   },
+  "updates": {
+    "title": "Actualizaciones",
+    "portable": "Portátil",
+    "installed": "Instalada",
+    "current": "Versión {version} · {variant}",
+    "manual": "Consulta GitHub manualmente. El resultado se guarda durante cinco minutos. Las descargas nunca se ejecutan automáticamente.",
+    "check": "Buscar actualizaciones",
+    "checking": "Buscando…",
+    "available": "Ya está disponible la versión {version}, publicada el {date}.",
+    "latest": "Estás al día. La última versión es la {version}, publicada el {date}.",
+    "missing": "No hay un paquete verificado para esta edición. Consulta la versión en GitHub.",
+    "download": "Descargar y verificar",
+    "downloading": "Descargando…",
+    "release": "Ver en GitHub",
+    "folder": "Abrir carpeta de descarga",
+    "replace": "ZIP verificado. Cierra la aplicación también desde la bandeja y sustituye solo el EXE por el del ZIP. Conserva la carpeta Data.",
+    "install": "Instalador verificado. Cierra la aplicación también desde la bandeja y ejecuta el instalador descargado.",
+    "data": "Los perfiles y ajustes están en Data, junto al EXE. Windows vincula las sesiones guardadas a este usuario y este equipo.",
+    "migrate": "¿Vienes de un ZIP portátil anterior?",
+    "copy": "Antes de guardar perfiles, cierra todas las copias de la aplicación, incluida la de la bandeja. Copia este archivo de la versión anterior.",
+    "destination": "Pégalo en Data junto al nuevo EXE. No sobrescribas un archivo accounts.json existente. Abre la aplicación con el mismo usuario de Windows en el mismo equipo."
+  },
   "settings": {
     "title": "Ajustes",
     "back": "Atrás",
@@ -180,6 +202,14 @@ window.LOCALES.es = {
     "game_not_found": "La cuenta cambió, pero el juego elegido ya no está instalado."
 },
   "errors": {
+    "update_network": "No se puede conectar con GitHub. Comprueba tu conexión e inténtalo de nuevo.",
+    "update_limit": "GitHub ha limitado las solicitudes. Inténtalo más tarde.",
+    "update_unverified": "No se pudo verificar el paquete, la arquitectura o la suma SHA-256. No se instaló nada.",
+    "update_invalid": "No se encontró una versión estable válida. Inténtalo más tarde.",
+    "update_storage": "No se puede guardar la actualización. Comprueba el espacio libre y la carpeta Updates. Si la unidad no admite la marca de Internet de Windows, usa GitHub en el navegador.",
+    "update_open": "No se pudo abrir la página de la versión en el navegador.",
+    "update_expired": "Busca actualizaciones de nuevo antes de descargar.",
+    "update_busy": "Ya hay una solicitud de actualización en curso.",
     "busy": "Hay otra operación en curso.",
     "launcher_not_found": "No se encontró Epic Games Launcher. Configura su ruta en Ajustes.",
     "launcher_start_failed": "No se pudo iniciar Epic Games Launcher: {detail}",

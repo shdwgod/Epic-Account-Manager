@@ -288,6 +288,12 @@ label.setting:active .switch input:checked + .slider::after, .switch input:check
 .row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .setting.stack > p { color: var(--muted); font-size: 13px; line-height: 1.45; margin-top: -4px; }
 
+.migration { text-align: left; font-size: 13px; line-height: 1.5; }
+.migration summary { color: var(--accent); cursor: pointer; font-weight: 600; }
+.migration p { color: var(--muted); margin: 8px 0; user-select: text; }
+.empty .migration { margin-top: 16px; }
+#updates .update-error { color: var(--danger); }
+
 /* ---- menu ---- */
 .menu {
   position: fixed; z-index: 70; min-width: 210px; padding: 5px; border-radius: var(--r-md); background: var(--raised);

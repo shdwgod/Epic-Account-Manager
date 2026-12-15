@@ -49,3 +49,34 @@ test('translations resolve nested keys, preserve literal names and fall back to 
   assert.equal(I18N.t('errors.unknown'), 'errors.unknown');
   assert.equal(I18N.setLocale('unknown'), 'en');
 });
+
+test('checking is manual and concurrent clicks share a single pending request', async () => {
+  let checks = 0;
+  let downloads = 0;
+  let finish;
+  const release = { version: '2.4.1', newer: true };
+  const api = {
+    checkUpdate() {
+      checks++;
+      return new Promise((resolve) => { finish = resolve; });
+    },
+    downloadUpdate(version) {
+      assert.equal(version, release.version);
+      downloads++;
+      return { ok: false, error: { code: 'update_unverified' } };
+    },
+  };
+  const context = vm.createContext({ window: { api }, rpc: (reply) => reply, $: () => null });
+  vm.runInContext(readFileSync(new URL('../ui/updates.js', import.meta.url), 'utf8'), context);
+  assert.equal(checks, 0);
+  const pending = context.requestUpdate('checkUpdate');
+  await context.requestUpdate('checkUpdate');
+  assert.equal(checks, 1);
+  finish({ ok: true, data: release });
+  await pending;
+  assert.equal(downloads, 0);
+  await context.requestUpdate('downloadUpdate');
+  assert.equal(downloads, 1);
+  assert.equal(vm.runInContext('updates.downloaded', context), false);
+  assert.equal(vm.runInContext('updates.error.code', context), 'update_unverified');
+});

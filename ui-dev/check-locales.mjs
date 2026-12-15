@@ -71,7 +71,7 @@ for (const key of reference.keys()) {
 
 /* 3. Literals like 'game.title' in the UI code must exist. */
 const groups = new Set([...reference.keys()].map((k) => k.split('.')[0]));
-const renderer = fs.readFileSync(path.join(root, 'ui', 'renderer.js'), 'utf8');
+const renderer = ['renderer.js', 'updates.js'].map((file) => fs.readFileSync(path.join(root, 'ui', file), 'utf8')).join('\n');
 for (const m of renderer.matchAll(/'([a-z]+(?:\.[A-Za-z_]+)+)'/g)) {
   const [key] = [m[1]];
   if (groups.has(key.split('.')[0]) && !reference.has(key)) problems.push(`ui/renderer.js uses "${key}", which has no text`);

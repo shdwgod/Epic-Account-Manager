@@ -105,6 +105,28 @@ window.LOCALES.pl = {
     "on": "Przypięto „{name}”",
     "off": "Odpięto „{name}”"
   },
+  "updates": {
+    "title": "Aktualizacje",
+    "portable": "Przenośna",
+    "installed": "Zainstalowana",
+    "current": "Wersja {version} · {variant}",
+    "manual": "Sprawdzanie w GitHubie odbywa się na żądanie. Wynik pamiętamy przez pięć minut. Pobrany plik uruchamiasz samodzielnie.",
+    "check": "Sprawdź aktualizacje",
+    "checking": "Sprawdzanie…",
+    "available": "Dostępna jest wersja {version}. Data wydania to {date}.",
+    "latest": "Masz aktualną wersję. Ostatnie wydanie to {version} z dnia {date}.",
+    "missing": "Brak zweryfikowanego pliku dla tej wersji aplikacji. Sprawdź wydanie na GitHubie.",
+    "download": "Pobierz i zweryfikuj",
+    "downloading": "Pobieranie…",
+    "release": "Zobacz na GitHubie",
+    "folder": "Otwórz folder pobierania",
+    "replace": "Archiwum ZIP zweryfikowane. Zamknij aplikację także w zasobniku i zastąp tylko plik EXE tym z archiwum. Zachowaj folder Data.",
+    "install": "Instalator zweryfikowany. Zamknij aplikację także w zasobniku i uruchom pobrany instalator.",
+    "data": "Profile i ustawienia są w folderze Data obok EXE. Zapisane sesje są powiązane z tym użytkownikiem Windows i komputerem.",
+    "migrate": "Masz profile ze starszego ZIP-a?",
+    "copy": "Przed zapisaniem pierwszego profilu zamknij wszystkie kopie aplikacji, także w zasobniku. Skopiuj poniższy plik ze starej wersji.",
+    "destination": "Wklej go do folderu Data obok nowego EXE. Nie nadpisuj istniejącego accounts.json. Otwórz aplikację na tym samym koncie Windows i komputerze."
+  },
   "settings": {
     "title": "Ustawienia",
     "back": "Wstecz",
@@ -180,6 +202,14 @@ window.LOCALES.pl = {
     "game_not_found": "Konto zostało przełączone, ale wybrana gra nie jest już zainstalowana."
   },
   "errors": {
+    "update_network": "Nie można połączyć się z GitHubem. Sprawdź połączenie i spróbuj ponownie.",
+    "update_limit": "GitHub ograniczył liczbę zapytań. Spróbuj ponownie później.",
+    "update_unverified": "Nie udało się potwierdzić zgodności pakietu, architektury lub sumy SHA-256. Niczego nie zainstalowano.",
+    "update_invalid": "Nie znaleziono prawidłowego stabilnego wydania. Spróbuj ponownie później.",
+    "update_storage": "Nie można zapisać aktualizacji. Sprawdź wolne miejsce i folder Updates. Jeśli dysk nie obsługuje oznaczania plików z Internetu, pobierz plik z GitHuba przez przeglądarkę.",
+    "update_open": "Nie udało się otworzyć strony wydania w przeglądarce.",
+    "update_expired": "Przed pobraniem sprawdź ponownie dostępność aktualizacji.",
+    "update_busy": "Trwa już sprawdzanie lub pobieranie aktualizacji.",
     "busy": "Trwa inna operacja.",
     "launcher_not_found": "Nie znaleziono Epic Games Launchera. Ustaw jego ścieżkę w Ustawieniach.",
     "launcher_start_failed": "Nie udało się uruchomić Epic Games Launchera: {detail}",

@@ -105,6 +105,28 @@ window.LOCALES.en = {
     "on": "“{name}” pinned",
     "off": "“{name}” unpinned"
   },
+  "updates": {
+    "title": "Updates",
+    "portable": "Portable",
+    "installed": "Installed",
+    "current": "Version {version} · {variant}",
+    "manual": "Check GitHub manually. Results are cached for five minutes. Downloads never run automatically.",
+    "check": "Check for updates",
+    "checking": "Checking…",
+    "available": "Version {version} is available. Published {date}.",
+    "latest": "You’re up to date. Latest release is {version}, published {date}.",
+    "missing": "No verified package is available for this build. See the release on GitHub.",
+    "download": "Download and verify",
+    "downloading": "Downloading…",
+    "release": "View on GitHub",
+    "folder": "Open download folder",
+    "replace": "ZIP verified. Quit the app from the tray, then replace only the EXE with the one from the ZIP. Keep the Data folder.",
+    "install": "Installer verified. Quit the app from the tray and run the downloaded installer.",
+    "data": "Profiles and settings are in Data beside the EXE. Windows ties saved sessions to this user and PC.",
+    "migrate": "Moving from an older portable ZIP?",
+    "copy": "Before saving any profiles, quit all copies of the app, including the tray icon. Copy this file from the old version.",
+    "destination": "Paste it into Data next to this EXE. Never overwrite an existing accounts.json. Reopen the app with the same Windows account on the same PC."
+  },
   "settings": {
     "title": "Settings",
     "back": "Back",
@@ -180,6 +202,14 @@ window.LOCALES.en = {
     "game_not_found": "The account switched, but the chosen game is not installed any more."
 },
   "errors": {
+    "update_network": "Cannot reach GitHub. Check your connection and try again.",
+    "update_limit": "GitHub has limited requests. Try again later.",
+    "update_unverified": "The package, architecture or SHA-256 checksum could not be verified. No update was installed.",
+    "update_invalid": "No valid stable release was found. Check again later.",
+    "update_storage": "Cannot save the update. Check free space and the Updates folder. If the drive cannot store the Windows Internet zone, use GitHub in your browser.",
+    "update_open": "Could not open the release page in your browser.",
+    "update_expired": "Check for updates again before downloading.",
+    "update_busy": "An update request is already in progress.",
     "busy": "Another operation is in progress.",
     "launcher_not_found": "Epic Games Launcher not found. Set its path in Settings.",
     "launcher_start_failed": "Could not start the Epic Games Launcher: {detail}",

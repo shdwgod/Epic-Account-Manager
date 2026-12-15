@@ -138,7 +138,7 @@ function warningText(w) {
   return t(key, { ...w, message: w.error ? errorText(w.error) : '' });
 }
 function applyState(data) {
-  state = { profiles: data.profiles, settings: data.settings, version: data.version || state.version };
+  state = { profiles: data.profiles, settings: data.settings, version: data.version || state.version, portable: !!data.portable };
   computeAutoHues();
   renderAll();
   if (view === 'settings') paintGames?.();
@@ -604,7 +604,8 @@ function renderEmpty(visibleCount, query) {
   if (empty.hidden) { shownEmpty = ''; return; }
   if (total === 0) {
     empty.replaceChildren(
-      h('h2', {}, t('empty.title')), h('p', {}, t('empty.text')), renderSteps(),
+      h('h2', {}, t('empty.title')), h('p', {}, t('empty.text')),
+      ...(state.portable ? [migrationHelp()] : []), renderSteps(),
       h('button', { type: 'button', class: 'btn primary', onclick: () => doSave() }, icon('plus'), t('bar.save')));
   } else {
     empty.replaceChildren(h('h2', {}, t('empty.none', { q: query.trim() })),
@@ -992,10 +993,13 @@ function renderSettings() {
     h('section', {}, h('h2', { class: 'group-title' }, t('settings.gamesSection')), gamesGroup),
     section(t('settings.launcherSection'),
       h('div', { class: 'setting stack' }, status, help, pathBox, h('div', { class: 'row-actions' }, choose, auto))),
+    section(t('updates.title'), h('div', { id: 'updates', class: 'setting stack', 'aria-live': 'polite' })),
     section(t('settings.dataSection'),
       h('div', { class: 'setting' },
-        h('div', { class: 'setting-text' }, h('b', {}, t('settings.dataTitle')), h('p', {}, t('settings.dataText'))),
-        h('button', { type: 'button', class: 'btn small', onclick: () => window.api.openDataFolder() }, icon('folder'), t('settings.openData'))))));
+        h('div', { class: 'setting-text' }, h('b', {}, t('settings.dataTitle')), h('p', {}, t(state.portable ? 'updates.data' : 'settings.dataText'))),
+        h('button', { type: 'button', class: 'btn small', onclick: () => window.api.openDataFolder() }, icon('folder'), t('settings.openData'))),
+      state.portable ? h('div', { class: 'setting stack' }, migrationHelp()) : null)));
+  renderUpdates();
 }
 
 /* -------------------------------------------------------------- shortcuts */

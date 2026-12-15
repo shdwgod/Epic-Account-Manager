@@ -45,6 +45,7 @@ const ASSETS: &[(&str, &str, &str)] = &[
     ("/locales/es.js", "text/javascript; charset=utf-8", include_str!("../ui/locales/es.js")),
     ("/locales/pl.js", "text/javascript; charset=utf-8", include_str!("../ui/locales/pl.js")),
     ("/strings.js", "text/javascript; charset=utf-8", include_str!("../ui/strings.js")),
+    ("/updates.js", "text/javascript; charset=utf-8", include_str!("../ui/updates.js")),
     ("/renderer.js", "text/javascript; charset=utf-8", include_str!("../ui/renderer.js")),
     ("/segments.js", "text/javascript; charset=utf-8", include_str!("../ui/segments.js")),
     ("/motion.js", "text/javascript; charset=utf-8", include_str!("../ui/motion.js")),
