@@ -1,9 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-fn yes() -> bool {
-    true
-}
 fn is_false(b: &bool) -> bool {
     !*b
 }
@@ -33,24 +30,18 @@ pub struct Profile {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Settings {
-    #[serde(default = "yes")]
     pub launch_after_switch: bool,
-    #[serde(default)]
     pub epic_path: String,
-    #[serde(default)]
     pub active_profile: Option<String>,
     /// Closing the window hides it instead of exiting.
-    #[serde(default)]
     pub close_to_tray: bool,
     /// Games offered for quick launch (`InstalledGame::id`), chosen in Settings.
-    #[serde(default)]
     pub quick_games: Vec<String>,
     /// The one of `quick_games` that is closed and started again on every switch.
-    #[serde(default)]
     pub quick_game: Option<String>,
     /// Ask before a switch with a quick game closes a running one.
-    #[serde(default = "yes")]
     pub confirm_game_close: bool,
 }
 

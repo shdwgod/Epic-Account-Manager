@@ -104,6 +104,7 @@ mod tests {
         let db = Store::new(d.path().to_path_buf()).load().unwrap();
         assert_eq!(db.accounts["Alt"].v, 3);
         assert!(!db.settings.launch_after_switch);
+        assert!(db.settings.confirm_game_close, "missing settings keep their defaults");
         // `require_password` was removed; files that still contain it keep loading.
         assert_eq!(db.settings.active_profile.as_deref(), Some("Alt"));
     }
