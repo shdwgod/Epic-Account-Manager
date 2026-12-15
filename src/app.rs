@@ -33,6 +33,8 @@ struct QuickGame {
 pub struct App {
     platform: Arc<dyn Platform>,
     store: Store,
+    #[cfg(windows)]
+    updates: crate::updates::Checker,
     /// Held by every command that changes `accounts.json`. Each of them reads the file, changes
     /// it and writes it back, so two at once would lose one of the changes (a rename made while
     /// a switch is closing the Launcher, for instance).
@@ -80,7 +82,11 @@ impl App {
     pub fn new(platform: Arc<dyn Platform>) -> Self {
         let store = Store::new(platform.data_dir());
         migrate_legacy_data(&*platform, &store);
-        App { platform, store, ops: Mutex::new(()) }
+        App {
+            platform, store, ops: Mutex::new(()),
+            #[cfg(windows)]
+            updates: Default::default(),
+        }
     }
 
     /// For `save` and `switch`, which can take seconds: refuse instead of queueing up behind them.
@@ -114,6 +120,10 @@ impl App {
 
     fn dispatch(&self, cmd: &str, arg: &Value) -> Result<Value> {
         match cmd {
+            #[cfg(windows)]
+            "checkUpdate" | "openRelease" | "downloadUpdate" | "openUpdateFolder" => {
+                self.updates.call(cmd, arg, &*self.platform)
+            }
             "state" => Ok(self.public_state(&self.store.load()?)),
             "status" => self.status(),
             "save" => {

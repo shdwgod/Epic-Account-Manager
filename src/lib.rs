@@ -12,6 +12,11 @@ pub mod snapshot;
 pub mod store;
 pub mod tray;
 
+#[cfg(windows)]
+mod winhttp;
+#[cfg(windows)]
+mod updates;
+
 /// Raw Win32 wrappers (DPAPI, Credential Manager, single-instance mutex).
 #[cfg(any(windows, feature = "win-ffi-check"))]
 pub mod win_ffi;

@@ -25,6 +25,7 @@ base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
+  "Win32_Networking_WinHttp",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
   "Win32_Security_Credentials",
@@ -36,6 +37,8 @@ windows-sys = { version = "0.61", features = [
   "Win32_UI_Accessibility",
 ] }
 png = "0.18"
+semver = "1"
+sha2 = "0.11"
 tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]

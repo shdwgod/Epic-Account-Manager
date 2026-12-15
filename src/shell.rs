@@ -69,6 +69,10 @@ const BRIDGE_JS: &str = r#"
   });
   window.api = Object.freeze({
     state: () => call('state'),
+    checkUpdate: () => call('checkUpdate'),
+    openRelease: (version) => call('openRelease', { version }),
+    downloadUpdate: (version) => call('downloadUpdate', { version }),
+    openUpdateFolder: (version) => call('openUpdateFolder', { version }),
     status: () => call('status'),
     save: (name, game) => call('save', { ...(name ? { name } : {}), ...(game ? { game } : {}) }),
     switchTo: (name, game) => call('switch', game ? { name, game } : { name }),
